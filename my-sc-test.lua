@@ -535,7 +535,7 @@ t4W8k2G6.TextColor3 = Color3.fromRGB(0, 255, 200)
 t4W8k2G6.TextSize = 11
 t4W8k2G6.ZIndex = 11
 
-local d2X7n5V1 = true
+local d2X7n5V1 = false
 local k9M4p1S8 = Instance.new("Frame")
 k9M4p1S8.Name = "FloatingNextMatch"
 k9M4p1S8.Parent = s1D6p9B2
