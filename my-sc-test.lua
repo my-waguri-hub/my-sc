@@ -1142,7 +1142,7 @@ end)
 t6R2j9M4(pMain, "Deteksi Next Match (Killer & Map)", function(sT)
     d2X7n5V1 = sT
     k9M4p1S8.Visible = sT
-end, true)
+end, false)
 
 trackConn(u2P7j5B9.InputBegan:Connect(function(iP, gP)
     if scriptEnded then return end
