@@ -133,6 +133,9 @@ local function a7W4j2T9(g0)
 end
 a7W4j2T9(s1D6p9B2)
 
+-- ==========================================
+-- INTRO MENGKILAT (LOGO + TEKS)
+-- ==========================================
 local iCov = Instance.new("Frame")
 iCov.Name = "IntroCover"
 iCov.Parent = s1D6p9B2
@@ -433,9 +436,14 @@ local function endEntireScript()
     for _, plr in ipairs(p9X2m7K4:GetPlayers()) do
         if plr.Character then
             pcall(function()
-                for _, tag in ipairs({ "CustomESP_Survivor", "CustomESP_Killer", "WaguriNearestTarget", "WaguriScriptUserBadge" }) do
+                for _, tag in ipairs({ "CustomESP_Survivor", "CustomESP_Killer", "CustomChams_Survivor", "CustomChams_Killer", "WaguriNearestTarget", "WaguriScriptUserBadge" }) do
                     local obj = plr.Character:FindFirstChild(tag)
                     if obj then obj:Destroy() end
+                end
+                local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
+                if hrp then
+                    local genEsp = hrp:FindFirstChild("GenProgressESP")
+                    if genEsp then genEsp:Destroy() end
                 end
             end)
         end
@@ -1387,7 +1395,7 @@ local function gVec(hM, cM)
     return Vector3.zero
 end
 
------------------------------------------------------------------ AUTO SKILL CHECK (PERFECT HIT - SURVIVOR)
+----------------------------------------------------------------- AUTO SKILL CHECK (PERFECT HIT - SURVIVOR - DIPERTAHANKAN)
 local autoSkillCheckEn = false
 local skillCheckPerfect100En = true
 local scTouchId = 8822
@@ -1532,7 +1540,6 @@ local gEn = false
 local sWS = 16
 local sJP = 50
 local sJH = 7.2
-local aSK = false
 local aGR = false
 local aPR = false
 local pRad = 15
@@ -2040,6 +2047,163 @@ trackConn(r5T8n2Q6.RenderStepped:Connect(function(dt)
     end
 end))
 
+-- ==========================================
+-- DETEKSI NEXT MAP & KILLER (LOBI + VIOLENCE DISTRICT)
+-- ==========================================
+local VIOLENCE_DISTRICT_MAPS = {
+    ["the bay harbor"] = "The Bay Harbor",
+    ["ashwood farm"] = "Ashwood Farm",
+    ["bloodbath! club"] = "BLOODBATH! Club",
+    ["bloodbath club"] = "BLOODBATH! Club",
+    ["firelink shrine"] = "Firelink Shrine",
+    ["mercy hospital rooftop"] = "Mercy Hospital Rooftop",
+    ["mount massive asylum"] = "Mount Massive Asylum",
+    ["site 68"] = "Site 68",
+    ["valdelobos village"] = "Valdelobos Village",
+    ["woodview cabin"] = "Woodview Cabin"
+}
+
+local function matchViolenceDistrictMap(rawStr)
+    if not rawStr or rawStr == "" then return nil end
+    local clean = tostring(rawStr):gsub("^%s*(.-)%s*$", "%1"):lower()
+    if VIOLENCE_DISTRICT_MAPS[clean] then
+        return VIOLENCE_DISTRICT_MAPS[clean]
+    end
+    for key, properName in pairs(VIOLENCE_DISTRICT_MAPS) do
+        if clean:find(key, 1, true) then
+            return properName
+        end
+    end
+    return nil
+end
+
+local function rPlr(rV)
+    if rV == nil then return nil, nil end
+    local sT = tostring(rV)
+    if sT == "" or sT == "0" or sT == "None" or sT == "Nil" then return nil, nil end
+    local nI = tonumber(sT)
+    if nI and nI > 10000 then
+        local pL = p9X2m7K4:GetPlayerByUserId(math.floor(nI))
+        if pL then return pL.Name, pL.DisplayName end
+        for _, p in ipairs(p9X2m7K4:GetPlayers()) do
+            if p.UserId == math.floor(nI) then return p.Name, p.DisplayName end
+        end
+        return "ID:" .. tostring(math.floor(nI)), nil
+    end
+    for _, p in ipairs(p9X2m7K4:GetPlayers()) do
+        if p.Name:lower() == sT:lower() or p.DisplayName:lower() == sT:lower() then
+            return p.Name, p.DisplayName
+        end
+    end
+    return sT, nil
+end
+
+local function vMap(nS)
+    if not nS or nS == "" then return false end
+    local lW = nS:lower()
+    if lW == "workspace" or lW == "lobby" or lW == "lobi" or lW == "none" or lW == "nil" or lW == "unknown" or lW == "map" or lW == "maps" then
+        return false
+    end
+    return true
+end
+
+local function sNext()
+    local nU, nD, kT, nM = nil, nil, nil, nil
+    local cList = { e9H2t5R8, w4G7s3E1 }
+    for _, p in ipairs(p9X2m7K4:GetPlayers()) do table.insert(cList, p) end
+
+    local function iC(rO)
+        for _, oB in ipairs(rO:GetDescendants()) do
+            local n = oB.Name:lower()
+            if oB:IsA("StringValue") or oB:IsA("IntValue") or oB:IsA("NumberValue") or oB:IsA("ObjectValue") then
+                local vR = nil
+                if oB:IsA("ObjectValue") and oB.Value then vR = oB.Value.Name
+                elseif not oB:IsA("ObjectValue") then vR = oB.Value end
+                local sV = vR ~= nil and tostring(vR) or ""
+                if sV ~= "" and sV ~= "None" and sV ~= "Nil" then
+                    if (n:find("nextkiller") or n:find("upcomingkiller") or n:find("chosenkiller") or n:find("selectedkiller") or n:find("killeruser") or n:find("killerid") or n:find("killername") or n == "killer") and not nU then
+                        local u, d = rPlr(vR)
+                        if u then nU = u; nD = d end
+                    elseif (n:find("killertype") or n:find("killerclass") or n:find("killerrole") or n:find("murderertype") or n:find("killerchar") or n:find("killer")) and not kT and not tonumber(sV) then
+                        kT = sV
+                    elseif (n:find("nextmap") or n:find("upcomingmap") or n:find("selectedmap") or n:find("chosenmap") or n:find("votemap") or n:find("currentmap") or n == "map" or n == "selected_map") and not nM then
+                        local vdMap = matchViolenceDistrictMap(sV)
+                        if vdMap then
+                            nM = vdMap
+                        elseif vMap(sV) then
+                            nM = sV
+                        end
+                    end
+                end
+            end
+            for aN, aV in pairs(oB:GetAttributes()) do
+                local aL = tostring(aN):lower()
+                local sV = tostring(aV)
+                if sV ~= "" and sV ~= "nil" and sV ~= "None" then
+                    if (aL:find("nextkiller") or aL:find("upcomingkiller") or aL:find("killeruser") or aL:find("killerid") or aL:find("killername") or aL == "killer") and not nU then
+                        local u, d = rPlr(aV)
+                        if u then nU = u; nD = d end
+                    elseif (aL:find("killertype") or aL:find("killerclass") or aL:find("killerchar") or aL == "killer") and not kT and not tonumber(sV) then
+                        kT = sV
+                    elseif (aL:find("nextmap") or aL:find("upcomingmap") or aL:find("selectedmap") or aL:find("currentmap") or aL == "map") and not nM then
+                        local vdMap = matchViolenceDistrictMap(sV)
+                        if vdMap then
+                            nM = vdMap
+                        elseif vMap(sV) then
+                            nM = sV
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    for _, c in ipairs(cList) do pcall(function() iC(c) end) end
+
+    pcall(function()
+        local pG = d7Q3z9X5:FindFirstChild("PlayerGui")
+        if pG then
+            for _, gI in ipairs(pG:GetDescendants()) do
+                if not gI:IsDescendantOf(s1D6p9B2) and (gI:IsA("TextLabel") or gI:IsA("TextButton") or gI:IsA("TextBox")) then
+                    local tX = tostring(gI.Text or "")
+                    local matchedMap = matchViolenceDistrictMap(tX)
+                    if matchedMap and not nM then
+                        nM = matchedMap
+                    end
+                    local lW = tX:lower()
+                    if not nM and (lW:find("next map") or lW:find("map:")) then
+                        local cL = tX:gsub("^[Nn]ext%s*[Mm]ap%s*:?%s*", ""):gsub("^[Mm]ap%s*:?%s*", "")
+                        local vdSub = matchViolenceDistrictMap(cL)
+                        if vdSub then
+                            nM = vdSub
+                        elseif vMap(cL) then
+                            nM = cL
+                        end
+                    end
+                    if not nU and (lW:find("next killer") or lW:find("killer:")) then
+                        local cL = tX:gsub("^[Nn]ext%s*[Kk]iller%s*:?%s*", ""):gsub("^[Kk]iller%s*:?%s*", "")
+                        local u, d = rPlr(cL)
+                        if u then nU = u; nD = d end
+                    end
+                end
+            end
+        end
+    end)
+
+    return { usn = nU or "Belum Terdeteksi", display = nD, killerType = kT or "Belum Terdeteksi", map = nM or "Belum Terdeteksi" }
+end
+
+spawnLoop(function()
+    if d2X7n5V1 and k9M4p1S8.Visible then
+        pcall(function()
+            local iN = sNext()
+            local uF = iN.display and (iN.usn .. " (" .. iN.display .. ")") or iN.usn
+            b2R6y3C5.Text = string.format("Next Killer: %s\nTipe Killer: %s\nUSN Killer: %s\nNext Map: %s", iN.usn, iN.killerType, uF, iN.map)
+        end)
+    end
+    task.wait(1.5)
+end)
+
 local fCam = false
 t6R2j9M4(pMain, "Free Camera / Shift Lock [ L ]", function(sT) fCam = sT end)
 trackConn(u2P7j5B9.InputBegan:Connect(function(iP, gP)
@@ -2057,6 +2221,597 @@ trackConn(r5T8n2Q6.RenderStepped:Connect(function()
     end
 end))
 
+-- ==========================================
+-- FITUR TAMBAHAN SURVIVOR (GOD MODE, AUTO GEN, AUTO PARRY DEGER)
+-- ==========================================
+t6R2j9M4(pSurv, "God Mode (Client Attempt)", function(sT)
+    gEn = sT
+    local cH = d7Q3z9X5.Character
+    local hM = cH and cH:FindFirstChildOfClass("Humanoid")
+    local rT = cH and cH:FindFirstChild("HumanoidRootPart")
+    if sT then
+        if hM then
+            sWS = (hM.WalkSpeed >= 12) and hM.WalkSpeed or 16
+            if hM.JumpPower > 0 then sJP = hM.JumpPower end
+            if hM.JumpHeight > 0 then sJH = hM.JumpHeight end
+        end
+        sInj(cH, rT, hM)
+    else
+        hJmp(false)
+        if hM then
+            pcall(function()
+                hM.PlatformStand = false
+                hM.Sit = false
+                hM:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
+                hM.JumpPower = sJP or 50
+                hM.JumpHeight = sJH or 7.2
+                if not spEn then hM.WalkSpeed = sWS or 16 end
+            end)
+        end
+    end
+end)
+
+t6R2j9M4(pSurv, "Auto Generator (Otomatis Jalan Full)", function(sT) aGR = sT end)
+t6R2j9M4(pSurv, "Auto Parry Deger", function(sT) aPR = sT end)
+s4Y7p3F1(pSurv, "Parry Radius", 1, 50, 15, "studs", function(vL) pRad = vL end)
+
+local lastParryTime = 0
+spawnLoop(function()
+    if aPR then
+        pcall(function()
+            local cH = d7Q3z9X5.Character
+            local rT = cH and cH:FindFirstChild("HumanoidRootPart")
+            if rT and (os.clock() - lastParryTime) >= 0.35 then
+                for _, plr in ipairs(p9X2m7K4:GetPlayers()) do
+                    if plr ~= d7Q3z9X5 and plr.Character and iKill(plr, plr.Character) then
+                        local kRoot = plr.Character:FindFirstChild("HumanoidRootPart")
+                        if kRoot and (rT.Position - kRoot.Position).Magnitude <= pRad then
+                            lastParryTime = os.clock()
+                            for _, kc in ipairs({ Enum.KeyCode.F, Enum.KeyCode.E, Enum.KeyCode.Q, Enum.KeyCode.R }) do
+                                v6K1d8F3:SendKeyEvent(true, kc, false, _0a1B2c3D)
+                                task.wait(0.015)
+                                v6K1d8F3:SendKeyEvent(false, kc, false, _0a1B2c3D)
+                            end
+                            break
+                        end
+                    end
+                end
+            end
+        end)
+    end
+    task.wait(0.06)
+end)
+
+-- ==========================================
+-- FULLBRIGHT & BOOST FPS DENGAN RESTORE AMAN (TANPA ERROR ATMOSPHERE)
+-- ==========================================
+local fbEn = false
+local keEn = false
+local seEn = false
+local geEn = false
+local fpEn = false
+
+local defaultLightingState = {
+    Brightness = l8M4v6Z2.Brightness,
+    ClockTime = l8M4v6Z2.ClockTime,
+    FogEnd = l8M4v6Z2.FogEnd,
+    GlobalShadows = l8M4v6Z2.GlobalShadows,
+    OutdoorAmbient = l8M4v6Z2.OutdoorAmbient,
+    Effects = {},
+    Atmospheres = {}
+}
+
+for _, fx in ipairs(l8M4v6Z2:GetChildren()) do
+    if isPostEffectClass(fx) then
+        defaultLightingState.Effects[fx] = fx.Enabled
+    elseif fx:IsA("Atmosphere") then
+        defaultLightingState.Atmospheres[fx] = {
+            Density = fx.Density,
+            Glare = fx.Glare,
+            Haze = fx.Haze
+        }
+    end
+end
+
+local function applyBoostLightingOffEffects()
+    for fx, wasEnabled in pairs(defaultLightingState.Effects) do
+        if fx and fx.Parent then
+            pcall(function() fx.Enabled = wasEnabled end)
+        end
+    end
+    for atmo, props in pairs(defaultLightingState.Atmospheres) do
+        if atmo and atmo.Parent then
+            pcall(function()
+                atmo.Density = props.Density
+                atmo.Glare = props.Glare
+                atmo.Haze = props.Haze
+            end)
+        end
+    end
+end
+
+local function restoreDefaultLighting()
+    pcall(function()
+        l8M4v6Z2.Brightness = defaultLightingState.Brightness
+        l8M4v6Z2.ClockTime = defaultLightingState.ClockTime
+        l8M4v6Z2.FogEnd = defaultLightingState.FogEnd
+        l8M4v6Z2.GlobalShadows = defaultLightingState.GlobalShadows
+        l8M4v6Z2.OutdoorAmbient = defaultLightingState.OutdoorAmbient
+    end)
+    applyBoostLightingOffEffects()
+end
+
+local savedPartProps = setmetatable({}, { __mode = "k" })
+local savedTerrainProps = nil
+
+local function snapshotTerrainDefault()
+    if savedTerrainProps then return end
+    local tR = w4G7s3E1:FindFirstChildOfClass("Terrain")
+    if tR then
+        pcall(function()
+            savedTerrainProps = {
+                terrain = tR,
+                WaterWaveSize = tR.WaterWaveSize,
+                WaterWaveSpeed = tR.WaterWaveSpeed,
+                WaterReflectance = tR.WaterReflectance,
+                WaterTransparency = tR.WaterTransparency,
+                Decoration = tR.Decoration
+            }
+        end)
+    end
+end
+
+local function oPart(oB)
+    if savedPartProps[oB] then return end
+    pcall(function()
+        if oB:IsA("BasePart") then
+            savedPartProps[oB] = {
+                kind = "part",
+                CastShadow = oB.CastShadow,
+                Material = oB.Material,
+                TextureID = oB:IsA("MeshPart") and oB.TextureID or nil
+            }
+            oB.CastShadow = false
+            oB.Material = Enum.Material.SmoothPlastic
+            if oB:IsA("MeshPart") then oB.TextureID = "" end
+        elseif oB:IsA("Decal") or oB:IsA("Texture") then
+            savedPartProps[oB] = {
+                kind = "decal",
+                Transparency = oB.Transparency
+            }
+            oB.Transparency = 1
+        elseif oB:IsA("ParticleEmitter") or oB:IsA("Trail") or oB:IsA("Beam") or oB:IsA("Smoke") or oB:IsA("Fire") or oB:IsA("Sparkles") then
+            savedPartProps[oB] = {
+                kind = "fx",
+                Enabled = oB.Enabled
+            }
+            oB.Enabled = false
+        end
+    end)
+end
+
+local function restoreBoostedObjects()
+    for oB, snap in pairs(savedPartProps) do
+        if oB and oB.Parent then
+            pcall(function()
+                if snap.kind == "part" then
+                    oB.CastShadow = snap.CastShadow
+                    oB.Material = snap.Material
+                    if snap.TextureID and oB:IsA("MeshPart") then
+                        oB.TextureID = snap.TextureID
+                    end
+                elseif snap.kind == "decal" then
+                    oB.Transparency = snap.Transparency
+                elseif snap.kind == "fx" then
+                    oB.Enabled = snap.Enabled
+                end
+            end)
+        end
+    end
+    if savedTerrainProps and savedTerrainProps.terrain and savedTerrainProps.terrain.Parent then
+        pcall(function()
+            local tR = savedTerrainProps.terrain
+            tR.WaterWaveSize = savedTerrainProps.WaterWaveSize
+            tR.WaterWaveSpeed = savedTerrainProps.WaterWaveSpeed
+            tR.WaterReflectance = savedTerrainProps.WaterReflectance
+            tR.WaterTransparency = savedTerrainProps.WaterTransparency
+            tR.Decoration = savedTerrainProps.Decoration
+        end)
+    end
+end
+
+local function aBoost(eN)
+    snapshotTerrainDefault()
+    pcall(function()
+        if type(setfpscap) == "function" then
+            pcall(setfpscap, eN and 144 or 60)
+        end
+        pcall(function()
+            settings().Rendering.QualityLevel = eN and Enum.QualityLevel.Level01 or Enum.QualityLevel.Automatic
+        end)
+        if eN then
+            l8M4v6Z2.GlobalShadows = false
+            l8M4v6Z2.FogEnd = 100000
+            for _, fX in ipairs(l8M4v6Z2:GetChildren()) do
+                if isPostEffectClass(fX) then
+                    pcall(function() fX.Enabled = false end)
+                elseif fX:IsA("Atmosphere") then
+                    pcall(function()
+                        fX.Density = 0
+                        fX.Glare = 0
+                        fX.Haze = 0
+                    end)
+                end
+            end
+            local tR = w4G7s3E1:FindFirstChildOfClass("Terrain")
+            if tR then
+                tR.WaterWaveSize = 0
+                tR.WaterWaveSpeed = 0
+                tR.WaterReflectance = 0
+                tR.WaterTransparency = 1
+                tR.Decoration = false
+            end
+        else
+            restoreBoostedObjects()
+            if not fbEn then
+                restoreDefaultLighting()
+            else
+                applyBoostLightingOffEffects()
+            end
+        end
+    end)
+    if eN then
+        task.spawn(function()
+            local cT = 0
+            for _, oB in ipairs(w4G7s3E1:GetDescendants()) do
+                if scriptEnded or not fpEn then break end
+                oPart(oB)
+                cT = cT + 1
+                if cT % 400 == 0 then task.wait() end
+            end
+        end)
+    end
+end
+
+trackConn(w4G7s3E1.DescendantAdded:Connect(function(oB)
+    if not scriptEnded and fpEn then oPart(oB) end
+end))
+
+local sCols = {
+    SURVIVOR = Color3.fromRGB(50, 255, 255),
+    ONE_HIT = Color3.fromRGB(255, 220, 40),
+    DOWNED = Color3.fromRGB(255, 55, 55),
+    HOOKED = Color3.fromRGB(255, 130, 0)
+}
+
+t6R2j9M4(pVis, "Floating FPS & Ping (Real-Time)", function(sT) e1B5c8H2 = sT; f7Q2m6W4.Visible = sT end)
+t6R2j9M4(pVis, "Fullbright (Anti-Gelap)", function(sT)
+    fbEn = sT
+    if sT then
+        pcall(function()
+            l8M4v6Z2.Brightness = 2
+            l8M4v6Z2.ClockTime = 14
+            l8M4v6Z2.FogEnd = 100000
+            l8M4v6Z2.GlobalShadows = false
+            l8M4v6Z2.OutdoorAmbient = Color3.fromRGB(255, 255, 255)
+        end)
+    else
+        restoreDefaultLighting()
+    end
+end)
+t6R2j9M4(pVis, "ESP Killer", function(sT) keEn = sT end)
+t6R2j9M4(pVis, "ESP Survivor (1 Hit / Hook / Downed)", function(sT) seEn = sT end)
+c5W1b7Q8(pVis, "Warna Badan Survivor (Normal)", sCols.SURVIVOR, function(cL) sCols.SURVIVOR = cL end)
+c5W1b7Q8(pVis, "Warna Badan Survivor (1 Hit)", sCols.ONE_HIT, function(cL) sCols.ONE_HIT = cL end)
+c5W1b7Q8(pVis, "Warna Badan Survivor (Hook)", sCols.HOOKED, function(cL) sCols.HOOKED = cL end)
+c5W1b7Q8(pVis, "Warna Badan Survivor (Downed)", sCols.DOWNED, function(cL) sCols.DOWNED = cL end)
+t6R2j9M4(pVis, "ESP Generator Progress (%)", function(sT) geEn = sT end)
+t6R2j9M4(pVis, "Boost FPS (Ringan & Anti-Drop)", function(sT) fpEn = sT; aBoost(sT) end)
+
+local function iBool(oB, nM)
+    if not oB then return false end
+    for _, n in ipairs(nM) do
+        local aT = oB:GetAttribute(n)
+        if typeof(aT) == "boolean" and aT == true then return true end
+        local cH = oB:FindFirstChild(n, true)
+        if cH and cH:IsA("BoolValue") and cH.Value == true then return true end
+    end
+    return false
+end
+
+local function iHook(cH, rP)
+    if iBool(cH, { "Hooked", "IsHooked", "OnHook" }) then return true end
+    if rP then
+        for _, jT in ipairs(rP:GetJoints()) do
+            local p0, p1 = jT.Part0, jT.Part1
+            local oT = (p0 == rP) and p1 or p0
+            if oT and oT.Name:lower():find("hook") then return true end
+        end
+    end
+    return false
+end
+
+local function gStat(pL, cH, hM)
+    local rP = cH:FindFirstChild("HumanoidRootPart")
+    if iHook(cH, rP) then return "HOOKED", sCols.HOOKED end
+    local iD = iBool(cH, { "Downed", "IsDowned", "Knocked" }) or iBool(pL, { "Downed", "IsDowned" })
+    if not iD and hM and hM.Health > 0 and hM.Health <= 15 then iD = true end
+    if iD then return "DOWNED", sCols.DOWNED end
+    local iO = iBool(cH, { "Injured", "IsInjured", "OneHit", "Hurt", "Wounded" }) or iBool(pL, { "Injured", "IsInjured", "OneHit" })
+    if not iO and hM and hM.MaxHealth > 0 and hM.Health > 0 and hM.Health < (hM.MaxHealth - 0.5) then iO = true end
+    if iO then return "1 HIT", sCols.ONE_HIT end
+    return "SURVIVOR", sCols.SURVIVOR
+end
+
+local function uESP(pL, eT, eN, tX, cL)
+    if not pL.Character then return end
+    local cH = pL.Character
+    local rP = cH:FindFirstChild("HumanoidRootPart")
+    if not rP then return end
+    local eE = cH:FindFirstChild("CustomESP_" .. eT)
+    local eC = cH:FindFirstChild("CustomChams_" .. eT)
+    if eN then
+        if not eE then
+            local bB = Instance.new("BillboardGui")
+            bB.Name = "CustomESP_" .. eT
+            bB.Adornee = rP
+            bB.Size = UDim2.new(0, 140, 0, 55)
+            bB.StudsOffset = Vector3.new(0, 3.5, 0)
+            bB.AlwaysOnTop = true
+            bB.Parent = cH
+            local tL = Instance.new("TextLabel")
+            tL.Name = "EspText"
+            tL.Parent = bB
+            tL.BackgroundTransparency = 1
+            tL.Size = UDim2.new(1, 0, 1, 0)
+            tL.Font = Enum.Font.GothamBold
+            tL.Text = tX
+            tL.TextColor3 = cL
+            tL.TextSize = 13
+            tL.TextStrokeTransparency = 0.2
+        else
+            eE.EspText.Text = tX
+            eE.EspText.TextColor3 = cL
+        end
+        if not eC then
+            local hL = Instance.new("Highlight")
+            hL.Name = "CustomChams_" .. eT
+            hL.Adornee = cH
+            hL.FillColor = cL
+            hL.OutlineColor = Color3.fromRGB(255, 255, 255)
+            hL.FillTransparency = 0.35
+            hL.OutlineTransparency = 0
+            hL.Parent = cH
+        else
+            eC.FillColor = cL
+        end
+    else
+        if eE then pcall(function() eE:Destroy() end) end
+        if eC then pcall(function() eC:Destroy() end) end
+    end
+end
+
+local cachedGenerators = {}
+local lastGenScan = 0
+
+local function refreshGeneratorCache()
+    local list = {}
+    for _, oB in ipairs(w4G7s3E1:GetDescendants()) do
+        if oB.Name == "Generator" and (oB:IsA("Model") or oB:IsA("BasePart")) then
+            local pT = oB:IsA("Model") and (oB.PrimaryPart or oB:FindFirstChildWhichIsA("BasePart")) or oB
+            if pT then
+                table.insert(list, { model = oB, part = pT })
+            end
+        end
+    end
+    cachedGenerators = list
+    lastGenScan = os.clock()
+end
+
+spawnLoop(function()
+    if keEn or seEn or geEn or aGR then
+        pcall(function()
+            local cH = d7Q3z9X5.Character
+            local rP = cH and cH:FindFirstChild("HumanoidRootPart")
+
+            if keEn or seEn then
+                for _, pL in ipairs(p9X2m7K4:GetPlayers()) do
+                    if pL ~= d7Q3z9X5 and pL.Character then
+                        local pC = pL.Character
+                        local pH = pC:FindFirstChildOfClass("Humanoid")
+                        if iKill(pL, pC) then
+                            uESP(pL, "Survivor", false, "", Color3.new())
+                            uESP(pL, "Killer", keEn, "[KILLER]\n" .. pL.Name, Color3.fromRGB(255, 50, 50))
+                        else
+                            uESP(pL, "Killer", false, "", Color3.new())
+                            local sN, sC = gStat(pL, pC, pH)
+                            uESP(pL, "Survivor", seEn, "[" .. sN .. "]\n" .. pL.Name, sC)
+                        end
+                    end
+                end
+            end
+
+            if geEn or aGR then
+                if (os.clock() - lastGenScan) > 5 or #cachedGenerators == 0 then
+                    refreshGeneratorCache()
+                end
+                for _, item in ipairs(cachedGenerators) do
+                    local oB = item.model
+                    local pT = item.part
+                    if oB and oB.Parent and pT and pT.Parent then
+                        if aGR and rP and (rP.Position - pT.Position).Magnitude <= 10 then
+                            local pR = oB:FindFirstChildWhichIsA("ProximityPrompt", true)
+                            if pR then
+                                pR.Enabled = true
+                                if type(fireproximityprompt) == "function" then pcall(fireproximityprompt, pR) end
+                            end
+                        end
+                        local eE = pT:FindFirstChild("GenProgressESP")
+                        local rP2 = oB:GetAttribute("Progress") or oB:GetAttribute("RepairProgress") or 0
+                        if rP2 <= 1 and rP2 > 0 then rP2 = rP2 * 100 end
+                        local cP = math.clamp(math.floor(rP2 + 0.5), 0, 100)
+                        if geEn then
+                            if not eE then
+                                local bB = Instance.new("BillboardGui")
+                                bB.Name = "GenProgressESP"
+                                bB.Adornee = pT
+                                bB.Size = UDim2.new(0, 100, 0, 40)
+                                bB.StudsOffset = Vector3.new(0, 3, 0)
+                                bB.AlwaysOnTop = true
+                                bB.Parent = pT
+                                local tL = Instance.new("TextLabel")
+                                tL.Name = "GenText"
+                                tL.Parent = bB
+                                tL.BackgroundTransparency = 1
+                                tL.Size = UDim2.new(1, 0, 1, 0)
+                                tL.Font = Enum.Font.GothamBold
+                                tL.TextColor3 = Color3.fromRGB(255, 200, 0)
+                                tL.TextSize = 12
+                                tL.TextStrokeTransparency = 0.2
+                            else
+                                eE.GenText.Text = string.format("Generator\n[%d%%]", cP)
+                            end
+                        elseif eE then
+                            pcall(function() eE:Destroy() end)
+                        end
+                    end
+                end
+            end
+        end)
+    end
+    task.wait(0.5)
+end)
+
+-- ==========================================
+-- CROSSHAIR
+-- ==========================================
+local chEn = false
+local chCol = Color3.fromRGB(0, 255, 200)
+local chSz = 12
+local chTh = 2
+local chGp = 5
+local chOp = 100
+local chDt = true
+local chOl = true
+local chSt = "Veil"
+local chOY = 0
+
+local chCnt = Instance.new("Frame")
+chCnt.Name = "WaguriCrosshair"
+chCnt.Parent = s1D6p9B2
+chCnt.BackgroundTransparency = 1
+chCnt.AnchorPoint = Vector2.new(0.5, 0.5)
+chCnt.Position = UDim2.new(0.5, 0, 0.5, 0)
+chCnt.Size = UDim2.new(0, 160, 0, 160)
+chCnt.ZIndex = 5
+chCnt.Visible = false
+
+local function mCP(nM)
+    local f = Instance.new("Frame")
+    f.Name = nM
+    f.Parent = chCnt
+    f.BorderSizePixel = 0
+    f.AnchorPoint = Vector2.new(0.5, 0.5)
+    f.ZIndex = 6
+    local s = Instance.new("UIStroke")
+    s.Name = "Outline"
+    s.Color = Color3.fromRGB(0, 0, 0)
+    s.Thickness = 1
+    s.Parent = f
+    return f, s
+end
+
+local cTp, cTpS = mCP("Top")
+local cBt, cBtS = mCP("Bottom")
+local cLf, cLfS = mCP("Left")
+local cRg, cRgS = mCP("Right")
+local cDt, cDtS = mCP("Dot")
+Instance.new("UICorner", cDt).CornerRadius = UDim.new(1, 0)
+
+local cRn = Instance.new("Frame")
+cRn.Name = "Ring"
+cRn.Parent = chCnt
+cRn.BackgroundTransparency = 1
+cRn.AnchorPoint = Vector2.new(0.5, 0.5)
+cRn.Position = UDim2.new(0.5, 0, 0.5, 0)
+cRn.ZIndex = 6
+Instance.new("UICorner", cRn).CornerRadius = UDim.new(1, 0)
+local cRnS = Instance.new("UIStroke")
+cRnS.Color = chCol
+cRnS.Thickness = 1.8
+cRnS.Parent = cRn
+
+local vT1, vT1S = mCP("VeilTick1")
+local vT2, vT2S = mCP("VeilTick2")
+
+local function rCH()
+    chCnt.Visible = chEn
+    chCnt.Position = UDim2.new(0.5, 0, 0.5, chOY)
+    local tr = 1 - math.clamp(chOp / 100, 0, 1)
+    local oT = chOl and tr or 1
+    local aL = { { f = cTp, s = cTpS }, { f = cBt, s = cBtS }, { f = cLf, s = cLfS }, { f = cRg, s = cRgS }, { f = cDt, s = cDtS }, { f = vT1, s = vT1S }, { f = vT2, s = vT2S } }
+    for _, it in ipairs(aL) do
+        it.f.BackgroundColor3 = chCol
+        it.f.BackgroundTransparency = tr
+        it.s.Transparency = oT
+    end
+    cRnS.Color = chCol
+    cRnS.Transparency = tr
+    cRnS.Thickness = math.max(1.2, chTh * 0.8)
+    local hG, ln, th = chGp, chSz, chTh
+    local ds = hG + (ln / 2)
+    cTp.Rotation = 0; cBt.Rotation = 0; cLf.Rotation = 0; cRg.Rotation = 0
+    cRn.Visible = false; vT1.Visible = false; vT2.Visible = false
+    local dS = math.max(3, th + 2)
+    cDt.Size = UDim2.new(0, dS, 0, dS)
+    cDt.Position = UDim2.new(0.5, 0, 0.5, 0)
+    cDt.Visible = chDt
+
+    if chSt == "Dot" then
+        cTp.Visible = false; cBt.Visible = false; cLf.Visible = false; cRg.Visible = false
+        cDt.Visible = true; cDt.Size = UDim2.new(0, math.max(4, th + 3), 0, math.max(4, th + 3))
+    elseif chSt == "Circle" then
+        cTp.Visible = false; cBt.Visible = false; cLf.Visible = false; cRg.Visible = false
+        cRn.Visible = true; local d = (hG + ln) * 2; cRn.Size = UDim2.new(0, d, 0, d)
+    elseif chSt == "X" then
+        cTp.Visible = true; cBt.Visible = true; cLf.Visible = true; cRg.Visible = true
+        local dg = math.floor(ds * 0.72)
+        cTp.Size = UDim2.new(0, th, 0, ln); cTp.Position = UDim2.new(0.5, -dg, 0.5, -dg); cTp.Rotation = -45
+        cBt.Size = UDim2.new(0, th, 0, ln); cBt.Position = UDim2.new(0.5, dg, 0.5, dg); cBt.Rotation = -45
+        cLf.Size = UDim2.new(0, th, 0, ln); cLf.Position = UDim2.new(0.5, -dg, 0.5, dg); cLf.Rotation = 45
+        cRg.Size = UDim2.new(0, th, 0, ln); cRg.Position = UDim2.new(0.5, dg, 0.5, -dg); cRg.Rotation = 45
+    elseif chSt == "Veil" then
+        cTp.Visible = false; cBt.Visible = true; cLf.Visible = true; cRg.Visible = true; cRn.Visible = true
+        local rD = (hG + 4) * 2; cRn.Size = UDim2.new(0, rD, 0, rD)
+        cLf.Size = UDim2.new(0, ln + 4, 0, th); cLf.Position = UDim2.new(0.5, -(ds + 2), 0.5, 0)
+        cRg.Size = UDim2.new(0, ln + 4, 0, th); cRg.Position = UDim2.new(0.5, (ds + 2), 0.5, 0)
+        cBt.Size = UDim2.new(0, th, 0, ln + 12); cBt.Position = UDim2.new(0.5, 0, 0.5, ds + 6)
+        vT1.Visible = true; vT1.Size = UDim2.new(0, math.max(8, ln), 0, math.max(1, th - 0.5)); vT1.Position = UDim2.new(0.5, 0, 0.5, hG + math.floor(ln * 0.65) + 4)
+        vT2.Visible = true; vT2.Size = UDim2.new(0, math.max(5, math.floor(ln * 0.6)), 0, math.max(1, th - 0.5)); vT2.Position = UDim2.new(0.5, 0, 0.5, hG + ln + 11)
+    else
+        cTp.Visible = true; cBt.Visible = true; cLf.Visible = true; cRg.Visible = true
+        cTp.Size = UDim2.new(0, th, 0, ln); cTp.Position = UDim2.new(0.5, 0, 0.5, -ds)
+        cBt.Size = UDim2.new(0, th, 0, ln); cBt.Position = UDim2.new(0.5, 0, 0.5, ds)
+        cLf.Size = UDim2.new(0, ln, 0, th); cLf.Position = UDim2.new(0.5, -ds, 0.5, 0)
+        cRg.Size = UDim2.new(0, ln, 0, th); cRg.Position = UDim2.new(0.5, ds, 0.5, 0)
+    end
+end
+
+local _, sChU = t6R2j9M4(pCross, "Aktifkan Custom Crosshair", function(sT) chEn = sT; rCH() end)
+_, sCCU = c5W1b7Q8(pCross, "Warna Crosshair", chCol, function(cL) chCol = cL; rCH() end)
+_, sSzS = s4Y7p3F1(pCross, "Ukuran Garis (Size)", 2, 30, chSz, "px", function(vL) chSz = vL; rCH() end)
+_, sThS = s4Y7p3F1(pCross, "Ketebalan Garis (Thickness)", 1, 8, chTh, "px", function(vL) chTh = vL; rCH() end)
+_, sGpS = s4Y7p3F1(pCross, "Celah Tengah (Gap)", 0, 25, chGp, "px", function(vL) chGp = vL; rCH() end)
+_, sOYS = s4Y7p3F1(pCross, "Posisi Vertikal (Offset Y)", -40, 40, chOY, "px", function(vL) chOY = vL; rCH() end)
+s4Y7p3F1(pCross, "Transparansi Crosshair", 10, 100, chOp, "%", function(vL) chOp = vL; rCH() end)
+_, sDtU = t6R2j9M4(pCross, "Titik Tengah (Center Dot)", function(sT) chDt = sT; rCH() end)
+sDtU(true, true)
+_, sOlU = t6R2j9M4(pCross, "Garis Tepi Hitam (Outline)", function(sT) chOl = sT; rCH() end)
+sOlU(true, true)
+
+-- ==========================================
+-- FITUR KILLER
+-- ==========================================
 t6R2j9M4(pKill, "Killer Hitbox Expander", function(sT)
     kHitEn = sT
     if not sT then
@@ -2096,6 +2851,96 @@ toggleWithKeybindRow(pKill, "Auto Lock Survi (Kamera)", kAutoLockKey, function(s
     kAutoLockSurvi = sT
 end, function(newKey)
     kAutoLockKey = newKey
+end)
+
+-- ==========================================
+-- FITUR TELEPORT
+-- ==========================================
+local function tpToCF(cf)
+    local cH = d7Q3z9X5.Character
+    local rT = cH and cH:FindFirstChild("HumanoidRootPart")
+    if rT and cf then
+        pcall(function()
+            rT.CFrame = cf + Vector3.new(0, 3.5, 0)
+        end)
+    end
+end
+
+actBtn(pTp, "Teleport ke Generator Belum Selesai", "TP GEN", function()
+    local cH = d7Q3z9X5.Character
+    local rT = cH and cH:FindFirstChild("HumanoidRootPart")
+    if not rT then return end
+    refreshGeneratorCache()
+    local bestPart, bestDist = nil, math.huge
+    for _, item in ipairs(cachedGenerators) do
+        local oB = item.model
+        local pT = item.part
+        if oB and oB.Parent and pT and pT.Parent then
+            local prog = oB:GetAttribute("Progress") or oB:GetAttribute("RepairProgress") or 0
+            if prog <= 1 and prog > 0 then prog = prog * 100 end
+            if prog < 100 then
+                local dist = (rT.Position - pT.Position).Magnitude
+                if dist < bestDist and dist > 6 then
+                    bestDist = dist
+                    bestPart = pT
+                end
+            end
+        end
+    end
+    if bestPart then tpToCF(bestPart.CFrame) end
+end)
+
+actBtn(pTp, "Teleport ke Exit Gate Terdekat", "TP EXIT", function()
+    local cH = d7Q3z9X5.Character
+    local rT = cH and cH:FindFirstChild("HumanoidRootPart")
+    if not rT then return end
+    local bestPart, bestDist = nil, math.huge
+    for _, oB in ipairs(w4G7s3E1:GetDescendants()) do
+        local low = oB.Name:lower()
+        if (low:find("exit") or low:find("gate")) and (oB:IsA("Model") or oB:IsA("BasePart")) then
+            local pT = oB:IsA("Model") and (oB.PrimaryPart or oB:FindFirstChildWhichIsA("BasePart")) or oB
+            if pT then
+                local dist = (rT.Position - pT.Position).Magnitude
+                if dist < bestDist then
+                    bestDist = dist
+                    bestPart = pT
+                end
+            end
+        end
+    end
+    if bestPart then tpToCF(bestPart.CFrame) end
+end)
+
+actBtn(pTp, "Teleport ke Survivor Terdekat", "TP SURV", function()
+    local cH = d7Q3z9X5.Character
+    local rT = cH and cH:FindFirstChild("HumanoidRootPart")
+    if not rT then return end
+    local bestRoot, bestDist = nil, math.huge
+    for _, plr in ipairs(p9X2m7K4:GetPlayers()) do
+        if plr ~= d7Q3z9X5 and plr.Character and not iKill(plr, plr.Character) then
+            local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
+            if hrp then
+                local dist = (rT.Position - hrp.Position).Magnitude
+                if dist < bestDist then
+                    bestDist = dist
+                    bestRoot = hrp
+                end
+            end
+        end
+    end
+    if bestRoot then tpToCF(bestRoot.CFrame) end
+end)
+
+actBtn(pTp, "Teleport ke Killer", "TP KILLER", function()
+    for _, plr in ipairs(p9X2m7K4:GetPlayers()) do
+        if plr ~= d7Q3z9X5 and plr.Character and iKill(plr, plr.Character) then
+            local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
+            if hrp then
+                tpToCF(hrp.CFrame)
+                break
+            end
+        end
+    end
 end)
 
 print("waguri-hub v4.8 loaded!")
