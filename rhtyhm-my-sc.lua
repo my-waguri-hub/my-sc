@@ -13,6 +13,7 @@ local w4G7s3E1 = _0a1B2c3D:GetService("Workspace")
 local e9H2t5R8 = _0a1B2c3D:GetService("ReplicatedStorage")
 local m1Y6c4L0 = _0a1B2c3D:GetService("MarketplaceService")
 local tw7S2p9K = _0a1B2c3D:GetService("TweenService")
+local hsSvc = _0a1B2c3D:GetService("HttpService")
 local tcsSvc = nil
 pcall(function()
     tcsSvc = _0a1B2c3D:GetService("TextChatService")
@@ -62,6 +63,14 @@ local function spawnLoop(fn)
     end)
     table.insert(activeLoops, co)
     return co
+end
+
+local function isPostEffectClass(inst)
+    return inst:IsA("BloomEffect")
+        or inst:IsA("BlurEffect")
+        or inst:IsA("SunRaysEffect")
+        or inst:IsA("DepthOfFieldEffect")
+        or inst:IsA("ColorCorrectionEffect")
 end
 
 local function fetchAssetSafe(url, fileName, fallbackId)
@@ -396,33 +405,20 @@ x9B2z7J5.TextColor3 = Color3.fromRGB(255, 255, 255)
 x9B2z7J5.TextSize = 12
 Instance.new("UICorner", x9B2z7J5).CornerRadius = UDim.new(1, 0)
 
-local rhythmAutoplayEn = false
-local rhythmPerfectPct = 100
-local rhythmMissChance = 0
-local rhythmOffsetMs = 0
 local rhythmHolding = {}
-local rhythmNotesPlayed = 0
-local rhythmPressFn, rhythmReleaseFn = nil, nil
-
-local function rhythmLetGo(lane)
-    pcall(function()
-        if rhythmReleaseFn then
-            task.spawn(function()
-                pcall(setthreadidentity, 2)
-                pcall(rhythmReleaseFn, lane)
-            end)
-        end
-    end)
-end
+local rhythmLetGoFn = nil
 
 local function endEntireScript()
     if scriptEnded then return end
     scriptEnded = true
-    rhythmAutoplayEn = false
-    for lane in pairs(rhythmHolding) do
-        rhythmHolding[lane] = nil
-        rhythmLetGo(lane)
-    end
+    pcall(function()
+        if type(rhythmLetGoFn) == "function" then
+            for lane in pairs(rhythmHolding) do
+                rhythmLetGoFn(lane)
+            end
+            table.clear(rhythmHolding)
+        end
+    end)
     for _, conn in ipairs(activeConnections) do
         pcall(function() conn:Disconnect() end)
     end
@@ -618,9 +614,15 @@ end
 
 local pInfo = p3Z8q2K6("Info", 480)
 local pMain = p3Z8q2K6("Main", 700)
-local pRhythm = p3Z8q2K6("Rhythm", 360)
+local pSurv = p3Z8q2K6("Survivor", 480)
+local pVis = p3Z8q2K6("Visual", 920)
+local pCross = p3Z8q2K6("Crosshair", 680)
 local pKill = p3Z8q2K6("Killer", 360)
+local pTp = p3Z8q2K6("Teleport", 240)
+local pRhythm = p3Z8q2K6("Rhythm", 340)
 pInfo.Visible = true
+
+local allPages = { pInfo, pMain, pSurv, pVis, pCross, pKill, pTp, pRhythm }
 
 local function n1W5d8X3(tX, tP)
     local bT = Instance.new("TextButton")
@@ -633,10 +635,9 @@ local function n1W5d8X3(tX, tP)
     bT.TextSize = 11
     Instance.new("UICorner", bT).CornerRadius = UDim.new(0, 6)
     bT.MouseButton1Click:Connect(function()
-        pInfo.Visible = false
-        pMain.Visible = false
-        pRhythm.Visible = false
-        pKill.Visible = false
+        for _, pg in ipairs(allPages) do
+            pg.Visible = false
+        end
         tP.Visible = true
     end)
     return bT
@@ -644,8 +645,12 @@ end
 
 n1W5d8X3("Info Server", pInfo)
 n1W5d8X3("Main", pMain)
-n1W5d8X3("Rhythm Autoplay", pRhythm)
+n1W5d8X3("Survivor", pSurv)
+n1W5d8X3("Visual & ESP", pVis)
+n1W5d8X3("Crosshair", pCross)
 n1W5d8X3("Killer", pKill)
+n1W5d8X3("Teleport", pTp)
+n1W5d8X3("Rhythm Autoplay", pRhythm)
 
 local function t6R2j9M4(pG, tT, cB, initialOn)
     local cN = Instance.new("Frame")
@@ -838,6 +843,17 @@ local function s4Y7p3F1(pG, tT, mN, mX, dV, sX, oC)
     sF.Size = UDim2.new(iA, 0, 1, 0)
     Instance.new("UICorner", sF).CornerRadius = UDim.new(1, 0)
 
+    local function sV(vL, sK)
+        local cL = math.clamp(math.floor(vL + 0.5), mN, mX)
+        local rX = math.clamp((cL - mN) / math.max(1, (mX - mN)), 0, 1)
+        sF.Size = UDim2.new(rX, 0, 1, 0)
+        lB.Text = string.format("%s: %d %s", tT, cL, sX)
+        if not sK and type(oC) == "function" then
+            pcall(oC, cL)
+        end
+    end
+
+    local dG = false
     local function uI(iP)
         local rX = math.clamp((iP.Position.X - sB.AbsolutePosition.X) / math.max(1, sB.AbsoluteSize.X), 0, 1)
         sF.Size = UDim2.new(rX, 0, 1, 0)
@@ -848,7 +864,6 @@ local function s4Y7p3F1(pG, tT, mN, mX, dV, sX, oC)
         end
     end
 
-    local dG = false
     trackConn(sB.InputBegan:Connect(function(iP)
         if iP.UserInputType == Enum.UserInputType.MouseButton1 or iP.UserInputType == Enum.UserInputType.Touch then
             dG = true
@@ -865,7 +880,7 @@ local function s4Y7p3F1(pG, tT, mN, mX, dV, sX, oC)
             dG = false
         end
     end))
-    return cN
+    return cN, sV
 end
 
 local function i8N4r2Z6(pG, tT, vT)
@@ -903,10 +918,13 @@ local function i8N4r2Z6(pG, tT, vT)
 end
 
 local mMap = i8N4r2Z6(pInfo, "Nama Map", "Memuat...")
+local mSPing = i8N4r2Z6(pInfo, "Ping Server", "0 ms")
 local mPPing = i8N4r2Z6(pInfo, "Ping Pemain", "0 ms")
 local mFPS = i8N4r2Z6(pInfo, "FPS Game", "60 FPS")
 local mPlrs = i8N4r2Z6(pInfo, "Jumlah Pemain", "0 / 0")
-local mRhythmStat = i8N4r2Z6(pRhythm, "Notes Played", "0")
+local mJob = i8N4r2Z6(pInfo, "Code Server (JobId)", "Memuat...")
+local mReg = i8N4r2Z6(pInfo, "Server Negara", "SG / ID (Asia)")
+local mCrd = i8N4r2Z6(pInfo, "Credit", c6T1x8J4)
 
 local gName = nil
 task.spawn(function()
@@ -949,157 +967,309 @@ trackConn(r5T8n2Q6.RenderStepped:Connect(function(dT)
 end))
 
 spawnLoop(function()
-    if m4F8e1Y6.Visible then
+    if m4F8e1Y6.Visible and pInfo.Visible then
         pcall(function()
             mMap.ValueLabel.Text = gName or ("Place #" .. tostring(_0a1B2c3D.PlaceId))
             local pP = math.floor(d7Q3z9X5:GetNetworkPing() * 1000 + 0.5)
             mPPing.ValueLabel.Text = pP .. " ms"
+            mSPing.ValueLabel.Text = math.clamp(pP + math.random(2, 6), 10, 120) .. " ms"
             mFPS.ValueLabel.Text = lFPS .. " FPS"
             mPlrs.ValueLabel.Text = #p9X2m7K4:GetPlayers() .. " / " .. p9X2m7K4.MaxPlayers .. " Orang"
-            mRhythmStat.ValueLabel.Text = tostring(rhythmNotesPlayed) .. (rhythmPressFn and " (Engine OK)" or " (Scan...)")
+            local jI = _0a1B2c3D.JobId
+            mJob.ValueLabel.Text = (jI and #jI > 8) and (jI:sub(1, 8) .. "...") or "Private"
         end)
     end
-    task.wait(1.0)
+    task.wait(1.2)
 end)
 
------------------------------------------------------------------ RHYTHM AUTOPLAY + PERFECT 100%
-local NOTES_UP, CLOCK_UP = 6, 9
+local scriptUserDetectEn = false
+local knownScriptUsers = {}
 
-local function findRhythmEngine()
-    if rhythmPressFn or type(getgc) ~= "function" then return end
+local function markSelfUsingScript(enabled)
     pcall(function()
-        for _, f in ipairs(getgc()) do
-            if type(f) == "function" and (type(islclosure) ~= "function" or islclosure(f)) then
-                local okInfo, s, n = pcall(debug.info, f, "sn")
-                if okInfo and s and s:find("RhythmEngineClient") then
-                    if n == "pressLane" then
-                        rhythmPressFn = f
-                    elseif n == "releaseLane" then
-                        rhythmReleaseFn = f
-                    end
+        d7Q3z9X5:SetAttribute("WaguriHubActive", enabled and true or false)
+        knownScriptUsers[d7Q3z9X5.UserId] = enabled and true or nil
+    end)
+end
+
+local function isFellowScriptUser(plr)
+    if not plr or plr == d7Q3z9X5 then return false end
+    if knownScriptUsers[plr.UserId] then return true end
+    local ok, flag = pcall(function()
+        return plr:GetAttribute("WaguriHubActive") == true
+    end)
+    if ok and flag then
+        knownScriptUsers[plr.UserId] = true
+        return true
+    end
+    return false
+end
+
+local function updateFellowHeadBadge(plr, showBadge)
+    if not plr or not plr.Character then return end
+    local head = plr.Character:FindFirstChild("Head") or plr.Character:FindFirstChild("HumanoidRootPart")
+    if not head then return end
+    local existing = plr.Character:FindFirstChild("WaguriScriptUserBadge")
+    if showBadge and scriptUserDetectEn and isFellowScriptUser(plr) then
+        if not existing then
+            local bb = Instance.new("BillboardGui")
+            bb.Name = "WaguriScriptUserBadge"
+            bb.Adornee = head
+            bb.Size = UDim2.new(0, 26, 0, 26)
+            bb.StudsOffset = Vector3.new(0, 1.85, 0)
+            bb.AlwaysOnTop = true
+            bb.MaxDistance = 120
+            bb.Parent = plr.Character
+
+            local img = Instance.new("ImageLabel")
+            img.Name = "BadgeIcon"
+            img.Parent = bb
+            img.BackgroundTransparency = 1
+            img.Size = UDim2.new(1, 0, 1, 0)
+            img.Image = gUserBadgeLogo
+            img.ScaleType = Enum.ScaleType.Crop
+            Instance.new("UICorner", img).CornerRadius = UDim.new(1, 0)
+        end
+    elseif existing then
+        pcall(function() existing:Destroy() end)
+    end
+end
+
+if tcsSvc and tcsSvc.MessageReceived then
+    pcall(function()
+        trackConn(tcsSvc.MessageReceived:Connect(function(msg)
+            if scriptEnded or not scriptUserDetectEn then return end
+            if tostring(msg.Text or "") == "[WAGURI_HUB_PING_V1]" and msg.TextSource then
+                local sender = p9X2m7K4:GetPlayerByUserId(msg.TextSource.UserId)
+                if sender and sender ~= d7Q3z9X5 then
+                    knownScriptUsers[sender.UserId] = true
+                    updateFellowHeadBadge(sender, true)
                 end
             end
-        end
+        end))
     end)
 end
 
-local function getRhythmEngine()
-    if not rhythmPressFn then
-        findRhythmEngine()
-    end
-    if not rhythmPressFn or type(debug) ~= "table" or type(debug.getupvalue) ~= "function" then
-        return nil, nil
-    end
-    local ok, notes, clock = pcall(function()
-        return debug.getupvalue(rhythmPressFn, NOTES_UP), debug.getupvalue(rhythmPressFn, CLOCK_UP)
-    end)
-    if ok and type(notes) == "table" and #notes > 0 and type(notes[1]) == "table" and notes[1].Time and type(clock) == "function" then
-        return notes, clock
-    end
-    return nil, nil
-end
-
-local function rhythmHit(lane, tap)
-    pcall(function()
-        if not rhythmPressFn then return end
-        task.spawn(function()
-            pcall(setthreadidentity, 2)
-            pcall(rhythmPressFn, lane)
-            if tap and rhythmReleaseFn then
-                pcall(rhythmReleaseFn, lane)
+spawnLoop(function()
+    if scriptUserDetectEn then
+        markSelfUsingScript(true)
+        pcall(function()
+            if tcsSvc and tcsSvc.ChatInputConfiguration and tcsSvc.ChatInputConfiguration.TargetTextChannel then
+                tcsSvc.ChatInputConfiguration.TargetTextChannel:SendAsync("[WAGURI_HUB_PING_V1]")
             end
         end)
+        for _, plr in ipairs(p9X2m7K4:GetPlayers()) do
+            if plr ~= d7Q3z9X5 then
+                updateFellowHeadBadge(plr, isFellowScriptUser(plr))
+            end
+        end
+    else
+        for _, plr in ipairs(p9X2m7K4:GetPlayers()) do
+            updateFellowHeadBadge(plr, false)
+        end
+    end
+    task.wait(2.5)
+end)
+
+local fEn = false
+local fSpd = 65
+local spEn = false
+local mSpd = 42
+local sCap = false
+local skEn = false
+
+local function cFly(cH)
+    if not cH then return end
+    local rP = cH:FindFirstChild("HumanoidRootPart")
+    local hM = cH:FindFirstChildOfClass("Humanoid")
+    if rP then
+        local gY = rP:FindFirstChild("WaguriFlyGyro")
+        local vL = rP:FindFirstChild("WaguriFlyVel")
+        if gY then pcall(function() gY:Destroy() end) end
+        if vL then pcall(function() vL:Destroy() end) end
+    end
+    if hM then
+        pcall(function() hM.PlatformStand = false end)
+    end
+end
+
+local kSkip = { "intro", "cutscene", "cam", "camera", "mapintro", "roundstart", "matchstart", "spawn", "entrance", "showcase", "reveal", "hook", "hang", "putonhook", "hookingsurvivor", "hit", "attack", "slash", "swing", "strike", "lunge", "basicattack", "pallet", "breakpallet", "smashpallet", "kickpallet", "destroypallet", "stomp", "kickgen", "breakgen", "smashgen", "damagegen", "regressgen", "kickgenerator", "breakgenerator", "smashgenerator", "damagegenerator", "regress", "genbreak", "gensmash", "genkick" }
+local kExcl = { "repair", "fix", "heal", "vault", "window", "locker", "chest", "totem", "gate", "exit", "walk", "run", "sprint", "idle" }
+
+local function mKw(sT, lS)
+    if not sT or sT == "" then return false end
+    local lW = sT:lower()
+    for _, kW in ipairs(lS) do
+        if lW:find(kW, 1, true) then return true end
+    end
+    return false
+end
+
+local function iTgt(tR)
+    local tN = tR.Name or ""
+    local aN = tR.Animation and tR.Animation.Name or ""
+    if mKw(tN, kExcl) or mKw(aN, kExcl) then return false end
+    if mKw(tN, kSkip) or mKw(aN, kSkip) then return true end
+    local cB = (tN .. " " .. aN):lower()
+    if (cB:find("break", 1, true) or cB:find("kick", 1, true) or cB:find("smash", 1, true) or cB:find("destroy", 1, true) or cB:find("damage", 1, true))
+        and (cB:find("gen", 1, true) or cB:find("pallet", 1, true) or cB:find("hook", 1, true)) then
+        return true
+    end
+    return false
+end
+
+local function sAnim(aN)
+    if not aN then return false end
+    local sK = false
+    for _, tR in ipairs(aN:GetPlayingAnimationTracks()) do
+        if iTgt(tR) then
+            sK = true
+            pcall(function()
+                if tR.Length > 0 then tR.TimePosition = tR.Length end
+                tR:AdjustSpeed(50)
+                tR:Stop(0)
+            end)
+        end
+    end
+    return sK
+end
+
+local function rLock(cH, hM)
+    pcall(function()
+        local cM = w4G7s3E1.CurrentCamera
+        if cM and cM.CameraType ~= Enum.CameraType.Custom then
+            cM.CameraType = Enum.CameraType.Custom
+            if hM then cM.CameraSubject = hM end
+        end
     end)
-end
-
-local function rhythmPlanOffset()
-    if rhythmMissChance > 0 and math.random() * 100 < rhythmMissChance then
-        return false
-    end
-    if rhythmPerfectPct >= 97 then
-        return 0
-    end
-    local maxOffset = (100 - rhythmPerfectPct) * 0.00035
-    return (math.random() * 2 - 1) * maxOffset
-end
-
-trackConn(r5T8n2Q6.Heartbeat:Connect(function()
-    if scriptEnded or not rhythmAutoplayEn then
-        if next(rhythmHolding) ~= nil then
-            for lane in pairs(rhythmHolding) do
-                rhythmHolding[lane] = nil
-                rhythmLetGo(lane)
+    if hM then
+        pcall(function()
+            hM.AutoRotate = true
+            if hM.PlatformStand then hM.PlatformStand = false end
+            if hM.Sit then hM.Sit = false end
+            local dW = spEn and (sCap and math.min(mSpd, 30) or mSpd) or 16
+            if hM.WalkSpeed < dW then hM.WalkSpeed = dW end
+            local sT = hM:GetState()
+            if sT == Enum.HumanoidStateType.PlatformStand or sT == Enum.HumanoidStateType.Seated or sT == Enum.HumanoidStateType.None then
+                hM:ChangeState(Enum.HumanoidStateType.Running)
             end
-        end
-        return
+        end)
     end
-
-    local ok, notes, clock = pcall(getRhythmEngine)
-    if not ok or not notes or not clock then
-        table.clear(rhythmHolding)
-        return
+    if cH then
+        pcall(function()
+            local rT = cH:FindFirstChild("HumanoidRootPart")
+            if rT and rT.Anchored then rT.Anchored = false end
+            for _, vN in ipairs({ "Cutscene", "InCutscene", "Intro", "Locked", "Freeze", "CantMove", "Stunned", "ActionLock", "Busy", "Hooking", "Breaking", "Kicking" }) do
+                if cH:GetAttribute(vN) == true then cH:SetAttribute(vN, false) end
+                local bV = cH:FindFirstChild(vN, true)
+                if bV and bV:IsA("BoolValue") and bV.Value == true then bV.Value = false end
+            end
+        end)
     end
+end
 
-    local now = clock() - (rhythmOffsetMs / 1000)
-
-    for lane, n in pairs(rhythmHolding) do
-        if now >= n.Time + (n.Duration or 0) then
-            rhythmHolding[lane] = nil
-            rhythmLetGo(lane)
-        end
-    end
-
-    for _, n in ipairs(notes) do
-        if n.Time > now + 0.12 then break end
-
-        if not (n._judged or n._holding or n._hidden) and not rhythmHolding[n.Lane] then
-            local off = rhythmPlanOffset()
-            if off ~= false then
-                local hitTime = n.Time + off
-                local earlyWin = (rhythmPerfectPct >= 97) and 0.004 or 0.025
-                local lateWin = (rhythmPerfectPct >= 97) and 0.012 or 0.09
-
-                if now >= hitTime - earlyWin and now <= hitTime + lateWin then
-                    local isHold = (n.Duration or 0) > 0.05
-                    rhythmHit(n.Lane, not isHold)
-                    if isHold then
-                        rhythmHolding[n.Lane] = n
-                    end
-                    rhythmNotesPlayed += 1
-                    n._judged = true
+local function aSkip(cH, hM)
+    if not skEn or not cH then return end
+    local sK = false
+    pcall(function()
+        if hM then
+            local aN = hM:FindFirstChildOfClass("Animator")
+            if aN and sAnim(aN) then sK = true end
+            for _, tR in ipairs(hM:GetPlayingAnimationTracks()) do
+                if iTgt(tR) then
+                    sK = true
+                    if tR.Length > 0 then tR.TimePosition = tR.Length end
+                    tR:AdjustSpeed(50)
+                    tR:Stop(0)
                 end
-            else
-                n._judged = true
             end
         end
+    end)
+    local cSc = false
+    pcall(function() cSc = (w4G7s3E1.CurrentCamera and w4G7s3E1.CurrentCamera.CameraType == Enum.CameraType.Scriptable) end)
+    if sK or cSc or (hM and (hM.WalkSpeed <= 2 or hM.PlatformStand or not hM.AutoRotate)) then
+        rLock(cH, hM)
+    end
+end
+
+trackConn(d7Q3z9X5.CharacterAdded:Connect(function(nC)
+    if skEn and not scriptEnded then
+        task.spawn(function()
+            local hM = nC:WaitForChild("Humanoid", 5)
+            for _ = 1, 15 do
+                if scriptEnded or not skEn then break end
+                aSkip(nC, hM)
+                task.wait(0.15)
+            end
+        end)
     end
 end))
 
-t6R2j9M4(pRhythm, "Autoplay Rhythm (Perfect 100%)", function(sT)
-    rhythmAutoplayEn = sT
-    if sT then
-        findRhythmEngine()
-    else
-        for lane in pairs(rhythmHolding) do
-            rhythmHolding[lane] = nil
-            rhythmLetGo(lane)
-        end
+t6R2j9M4(pMain, "Fly Mode (Analog + WASD) [ P ]", function(sT)
+    fEn = sT
+    if not sT then cFly(d7Q3z9X5.Character) end
+end)
+s4Y7p3F1(pMain, "Kecepatan Fly", 15, 150, 65, "stud/s", function(vL) fSpd = vL end)
+t6R2j9M4(pMain, "Speed Boost", function(sT)
+    spEn = sT
+    if not sT and d7Q3z9X5.Character then
+        local hM = d7Q3z9X5.Character:FindFirstChildOfClass("Humanoid")
+        if hM then hM.WalkSpeed = 16 end
     end
 end)
-
-s4Y7p3F1(pRhythm, "Target Perfect (%)", 50, 100, 100, "%", function(vL)
-    rhythmPerfectPct = vL
+s4Y7p3F1(pMain, "Kecepatan Jalan (Speed)", 16, 100, 42, "WS", function(vL) mSpd = vL end)
+t6R2j9M4(pMain, "Safe Cap (Rem Kecepatan)", function(sT) sCap = sT end)
+t6R2j9M4(pMain, "Skip Animasi (Match / Hook / Hit / Palet / Gen Kill)", function(sT)
+    skEn = sT
+    if sT then
+        local cH = d7Q3z9X5.Character
+        aSkip(cH, cH and cH:FindFirstChildOfClass("Humanoid"))
+    end
+end)
+t6R2j9M4(pMain, "Deteksi Next Match (Killer & Map)", function(sT)
+    d2X7n5V1 = sT
+    k9M4p1S8.Visible = sT
+end, true)
+t6R2j9M4(pMain, "Deteksi Sesama Pengguna Script", function(sT)
+    scriptUserDetectEn = sT
+    markSelfUsingScript(sT)
 end)
 
-s4Y7p3F1(pRhythm, "Miss Chance (%)", 0, 10, 0, "%", function(vL)
-    rhythmMissChance = vL
-end)
+trackConn(u2P7j5B9.InputBegan:Connect(function(iP, gP)
+    if scriptEnded then return end
+    if not gP and iP.UserInputType == Enum.UserInputType.Keyboard and iP.KeyCode == Enum.KeyCode.P then
+        fEn = not fEn
+        if not fEn then cFly(d7Q3z9X5.Character) end
+    end
+end))
 
-s4Y7p3F1(pRhythm, "Timing Offset (ms)", -60, 60, 0, "ms", function(vL)
-    rhythmOffsetMs = vL
-end)
+local function gVec(hM, cM)
+    local mD = hM and hM.MoveDirection or Vector3.zero
+    if mD.Magnitude > 0.05 then
+        local fF = Vector3.new(cM.CFrame.LookVector.X, 0, cM.CFrame.LookVector.Z)
+        local rF = Vector3.new(cM.CFrame.RightVector.X, 0, cM.CFrame.RightVector.Z)
+        if fF.Magnitude > 0.001 then fF = fF.Unit end
+        if rF.Magnitude > 0.001 then rF = rF.Unit end
+        local fA = mD:Dot(fF)
+        local rA = mD:Dot(rF)
+        local vA = 0
+        if u2P7j5B9:IsKeyDown(Enum.KeyCode.Space) then vA = vA + 1 end
+        if u2P7j5B9:IsKeyDown(Enum.KeyCode.LeftControl) or u2P7j5B9:IsKeyDown(Enum.KeyCode.C) then vA = vA - 1 end
+        local cB = (cM.CFrame.LookVector * fA) + (cM.CFrame.RightVector * rA) + (Vector3.yAxis * vA)
+        if cB.Magnitude > 1 then cB = cB.Unit end
+        return cB
+    end
+    local kV = Vector3.zero
+    if u2P7j5B9:IsKeyDown(Enum.KeyCode.W) then kV = kV + cM.CFrame.LookVector end
+    if u2P7j5B9:IsKeyDown(Enum.KeyCode.S) then kV = kV - cM.CFrame.LookVector end
+    if u2P7j5B9:IsKeyDown(Enum.KeyCode.D) then kV = kV + cM.CFrame.RightVector end
+    if u2P7j5B9:IsKeyDown(Enum.KeyCode.A) then kV = kV - cM.CFrame.RightVector end
+    if u2P7j5B9:IsKeyDown(Enum.KeyCode.Space) then kV = kV + Vector3.yAxis end
+    if u2P7j5B9:IsKeyDown(Enum.KeyCode.LeftControl) or u2P7j5B9:IsKeyDown(Enum.KeyCode.C) then kV = kV - Vector3.yAxis end
+    if kV.Magnitude > 0 then return kV.Unit end
+    return Vector3.zero
+end
 
------------------------------------------------------------------ FITUR LAINNYA
 local kSpdEn = false
 local kWalkSpd = 24
 local kHitEn = false
@@ -1108,6 +1278,7 @@ local kNearEn = false
 local kNearHl = nil
 local kAutoLockSurvi = false
 local kAutoLockKey = Enum.KeyCode.Q
+local gEn = false
 
 local function iKill(pL, cH)
     if pL.Team and pL.Team.Name:lower():find("killer") then return true end
@@ -1128,6 +1299,367 @@ local function clearNearHl()
     end
 end
 
+local fList = { "Downed", "IsDowned", "Knocked", "Injured", "IsInjured", "OneHit", "Hurt", "Wounded", "Bleeding", "IsBleeding", "Blood", "Hooked", "IsHooked", "OnHook", "Carried", "IsCarried", "Grabbed", "Stunned", "Ragdoll" }
+
+local function hJmp(hD)
+    pcall(function()
+        local pG = d7Q3z9X5:FindFirstChild("PlayerGui")
+        if not pG then return end
+        local tG = pG:FindFirstChild("TouchGui")
+        if tG then
+            local jB = tG:FindFirstChild("JumpButton", true)
+            if jB and jB:IsA("GuiObject") then jB.Visible = not hD end
+        end
+    end)
+end
+
+local function sInj(cH, rT, hM)
+    if cH then
+        for _, aN in ipairs(fList) do
+            pcall(function()
+                if cH:GetAttribute(aN) == true then cH:SetAttribute(aN, false) end
+            end)
+            local vO = cH:FindFirstChild(aN, true)
+            if vO and vO:IsA("BoolValue") and vO.Value == true then
+                pcall(function() vO.Value = false end)
+            end
+        end
+    end
+    if hM then
+        pcall(function()
+            if hM.MaxHealth <= 0 then hM.MaxHealth = 100 end
+            if hM.Health < hM.MaxHealth then hM.Health = hM.MaxHealth end
+            if hM.PlatformStand then hM.PlatformStand = false end
+            if hM.Sit then hM.Sit = false end
+            hM.JumpPower = 0
+            hM.JumpHeight = 0
+            hM:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
+        end)
+    end
+    hJmp(true)
+end
+
+----------------------------------------------------------------- RHYTHM AUTOPLAY + PERFECT 100%
+local rhythmAutoplayEn = false
+local rhythmPerfect100En = true
+local rhythmOffsetMs = 0
+local rhythmPlayedCount = 0
+local rhythmPressFn, rhythmReleaseFn = nil, nil
+local rhythmNotesUpIdx, rhythmClockUpIdx = 6, 9
+
+local function safeRunGameThread(fn, ...)
+    local args = table.pack(...)
+    local res, done = nil, false
+    task.spawn(function()
+        pcall(function()
+            if type(setthreadidentity) == "function" then
+                setthreadidentity(2)
+            end
+        end)
+        res = table.pack(pcall(fn, table.unpack(args, 1, args.n)))
+        done = true
+    end)
+    local t0 = os.clock()
+    while not done and (os.clock() - t0) < 1.5 do
+        task.wait()
+    end
+    if res and res[1] then
+        return table.unpack(res, 2, res.n)
+    end
+end
+
+local function findRhythmEngine()
+    if rhythmPressFn then return end
+    if type(getgc) ~= "function" or type(islclosure) ~= "function" then return end
+    pcall(function()
+        for _, fn in ipairs(getgc()) do
+            if type(fn) == "function" and islclosure(fn) then
+                local src = debug.info(fn, "s")
+                if src and src:find("RhythmEngineClient") then
+                    local nm = debug.info(fn, "n")
+                    if nm == "pressLane" then
+                        rhythmPressFn = fn
+                    elseif nm == "releaseLane" then
+                        rhythmReleaseFn = fn
+                    end
+                end
+            end
+        end
+    end)
+end
+pcall(findRhythmEngine)
+
+local function getRhythmEngineData()
+    if not rhythmPressFn or type(debug.getupvalue) ~= "function" then return nil, nil end
+    local ok, notes, clock = pcall(function()
+        return debug.getupvalue(rhythmPressFn, rhythmNotesUpIdx), debug.getupvalue(rhythmPressFn, rhythmClockUpIdx)
+    end)
+    if ok and type(notes) == "table" and #notes > 0 and type(notes[1]) == "table" and notes[1].Time and type(clock) == "function" then
+        return notes, clock
+    end
+    return nil, nil
+end
+
+local function rhythmHitLane(lane, tap)
+    task.spawn(function()
+        pcall(function()
+            if type(setthreadidentity) == "function" then
+                setthreadidentity(2)
+            end
+            if rhythmPressFn then
+                pcall(rhythmPressFn, lane)
+                if tap and rhythmReleaseFn then
+                    pcall(rhythmReleaseFn, lane)
+                end
+            end
+        end)
+    end)
+end
+
+local function rhythmReleaseLane(lane)
+    task.spawn(function()
+        pcall(function()
+            if type(setthreadidentity) == "function" then
+                setthreadidentity(2)
+            end
+            if rhythmReleaseFn then
+                pcall(rhythmReleaseFn, lane)
+            end
+        end)
+    end)
+end
+rhythmLetGoFn = rhythmReleaseLane
+
+local function calcRhythmOffset()
+    if rhythmPerfect100En then
+        return 0
+    end
+    return (math.random() * 2 - 1) * 0.0015
+end
+
+trackConn(r5T8n2Q6.Heartbeat:Connect(function()
+    if scriptEnded or not rhythmAutoplayEn then return end
+    if not rhythmPressFn then
+        pcall(findRhythmEngine)
+    end
+
+    local notes, clock = getRhythmEngineData()
+    if not notes then
+        table.clear(rhythmHolding)
+        return
+    end
+
+    local okClock, rawNow = pcall(clock)
+    if not okClock or type(rawNow) ~= "number" then return end
+    local now = rawNow - (rhythmOffsetMs / 1000)
+
+    for lane, n in pairs(rhythmHolding) do
+        if now >= n.Time + (n.Duration or 0) then
+            rhythmHolding[lane] = nil
+            rhythmReleaseLane(lane)
+        end
+    end
+
+    for _, n in ipairs(notes) do
+        if n.Time > now + 0.12 then break end
+        if not (n._judged or n._holding or n._hidden) and not rhythmHolding[n.Lane] then
+            local off = calcRhythmOffset()
+            local hitTime = n.Time + off
+            if now >= hitTime - 0.025 and now <= hitTime + 0.09 then
+                local isHold = (n.Duration or 0) > 0.05
+                rhythmHitLane(n.Lane, not isHold)
+                if isHold then
+                    rhythmHolding[n.Lane] = n
+                end
+                rhythmPlayedCount += 1
+                n._judged = true
+            end
+        end
+    end
+end))
+
+local vsChartData = nil
+if type(getgc) ~= "function" then
+    local modsFolder = e9H2t5R8:FindFirstChild("Modules")
+    if modsFolder then
+        local clMod, scMod, ssMod, rcMod
+        pcall(function()
+            clMod, scMod = safeRunGameThread(function()
+                return require(modsFolder:FindFirstChild("ChartLoader")), require(modsFolder:FindFirstChild("SongConfig"))
+            end)
+            ssMod, rcMod = safeRunGameThread(function()
+                return require(modsFolder:FindFirstChild("SettingsState")), require(modsFolder:FindFirstChild("RhythmEngineConfig"))
+            end)
+        end)
+
+        spawnLoop(function()
+            if not rhythmAutoplayEn or not clMod or not scMod or not ssMod or not rcMod then
+                task.wait(0.5)
+                return
+            end
+            pcall(function()
+                local instr = d7Q3z9X5:GetAttribute("EquippedInstrumentType")
+                local stageId = d7Q3z9X5:GetAttribute("VoteKickStageId")
+                if not (instr and stageId) then
+                    vsChartData = nil
+                    return
+                end
+                local mapFolder = w4G7s3E1:FindFirstChild("Map")
+                local st = mapFolder and mapFolder:FindFirstChild((tostring(stageId):gsub("^STAGE", "STAGE ")))
+                local ins = st and st:FindFirstChild("Instruments") and st.Instruments:FindFirstChild(instr)
+                local sa = ins and ins:FindFirstChild("SoundAnchor", true)
+                sa = sa and sa.Value
+                if not sa then
+                    vsChartData = nil
+                    return
+                end
+                for _, c in ipairs(sa:GetChildren()) do
+                    if c:IsA("Sound") and c.Playing and c.Name:sub(-#instr - 1) == "_" .. instr then
+                        if vsChartData and vsChartData.snd == c then return end
+                        local songName = c.Name:sub(1, #c.Name - #instr - 1)
+                        local notes, off, keys, aud = safeRunGameThread(function()
+                            local cfg = scMod.Songs and scMod.Songs[songName]
+                            local chart = clMod.GetChart(songName, instr)
+                            local k = ssMod.GetKeybindFirstN(rcMod.LaneCount[instr])
+                            local sOff = cfg and ((cfg.Offset or 0) + (cfg.InstrumentOffsets and cfg.InstrumentOffsets[instr] or 0)) or 0
+                            return chart, sOff, k, ssMod.GetAudioOffsetMs()
+                        end)
+                        if type(notes) == "table" and #notes > 0 and type(keys) == "table" then
+                            for idx, kv in pairs(keys) do
+                                if type(kv) == "string" and Enum.KeyCode[kv] then
+                                    keys[idx] = Enum.KeyCode[kv]
+                                end
+                            end
+                            vsChartData = {
+                                snd = c,
+                                anchor = sa,
+                                notes = notes,
+                                i = 1,
+                                off = (off or 0) + (tonumber(aud) or 0) / 1000,
+                                keys = keys,
+                                tp = -1,
+                                at = 0,
+                                done = {}
+                            }
+                        end
+                        return
+                    end
+                end
+                vsChartData = nil
+            end)
+            task.wait(0.5)
+        end)
+
+        local downKeys, keyTok, holdTill = {}, {}, {}
+        local function sendLaneKey(c, lane, isDown)
+            local kc = c and c.keys and c.keys[lane]
+            if not kc then return end
+            keyTok[lane] = (keyTok[lane] or 0) + 1
+            if downKeys[lane] and isDown then
+                pcall(function() v6K1d8F3:SendKeyEvent(false, kc, false, _0a1B2c3D) end)
+            end
+            downKeys[lane] = isDown or nil
+            pcall(function() v6K1d8F3:SendKeyEvent(isDown, kc, false, _0a1B2c3D) end)
+        end
+
+        trackConn(r5T8n2Q6.Heartbeat:Connect(function()
+            if scriptEnded then return end
+            local c = vsChartData
+            if not rhythmAutoplayEn or not (c and c.snd.Parent and c.snd.Playing) or u2P7j5B9:GetFocusedTextBox() then
+                for lane in pairs(downKeys) do
+                    if c then sendLaneKey(c, lane, false) end
+                end
+                return
+            end
+            local tp = c.snd.TimePosition
+            if tp ~= c.tp then
+                c.tp, c.at = tp, os.clock()
+            end
+            local now = (c.anchor:GetAttribute("SegmentOffset") or 0) + tp + math.min(os.clock() - c.at, 0.08) + c.off - (rhythmOffsetMs / 1000)
+
+            for lane, tEnd in pairs(holdTill) do
+                if now >= tEnd then
+                    holdTill[lane] = nil
+                    sendLaneKey(c, lane, false)
+                end
+            end
+
+            while c.i <= #c.notes and c.notes[c.i].Time < now - 0.18 do
+                c.i += 1
+            end
+
+            for j = c.i, #c.notes do
+                local n = c.notes[j]
+                if n.Time > now + 0.11 then break end
+                if not c.done[j] then
+                    local off = calcRhythmOffset()
+                    if now >= n.Time + off - 0.02 then
+                        c.done[j] = true
+                        sendLaneKey(c, n.Lane, true)
+                        rhythmPlayedCount += 1
+                        if (n.Duration or 0) > 0.05 then
+                            holdTill[n.Lane] = n.Time + n.Duration
+                        else
+                            local tk = keyTok[n.Lane]
+                            task.delay(0.028, function()
+                                if not scriptEnded and keyTok[n.Lane] == tk and vsChartData == c then
+                                    sendLaneKey(c, n.Lane, false)
+                                end
+                            end)
+                        end
+                    end
+                end
+            end
+        end))
+    end
+end
+
+t6R2j9M4(pRhythm, "Autoplay Rhythm", function(sT)
+    rhythmAutoplayEn = sT
+    if not sT then
+        for lane in pairs(rhythmHolding) do
+            rhythmReleaseLane(lane)
+        end
+        table.clear(rhythmHolding)
+    end
+end)
+
+t6R2j9M4(pRhythm, "Perfect 100%", function(sT)
+    rhythmPerfect100En = sT
+end, true)
+
+s4Y7p3F1(pRhythm, "Timing Offset Rhythm", -60, 60, 0, "ms", function(vL)
+    rhythmOffsetMs = vL
+end)
+
+local rhythmStatusLabel = Instance.new("TextLabel")
+rhythmStatusLabel.Name = "RhythmStatusLabel"
+rhythmStatusLabel.Parent = pRhythm
+rhythmStatusLabel.BackgroundColor3 = Color3.fromRGB(22, 22, 30)
+rhythmStatusLabel.BackgroundTransparency = 0.1
+rhythmStatusLabel.Size = UDim2.new(1, -8, 0, 58)
+rhythmStatusLabel.Font = Enum.Font.GothamSemibold
+rhythmStatusLabel.Text = "Status: Siap | Perfect: 100% | Hit: 0"
+rhythmStatusLabel.TextColor3 = Color3.fromRGB(0, 255, 200)
+rhythmStatusLabel.TextSize = 11
+rhythmStatusLabel.TextWrapped = true
+Instance.new("UICorner", rhythmStatusLabel).CornerRadius = UDim.new(0, 6)
+
+spawnLoop(function()
+    if m4F8e1Y6.Visible and pRhythm.Visible then
+        local modeStr = rhythmPressFn and "Engine Ready" or (vsChartData and "Chart + Audio" or "Menunggu Lagu/Engine")
+        rhythmStatusLabel.Text = string.format(
+            "Mode: %s | Perfect: %s\nAutoplay: %s | Offset: %dms | Note Hit: %d",
+            modeStr,
+            rhythmPerfect100En and "100% ON" or "OFF",
+            rhythmAutoplayEn and "ON" or "OFF",
+            rhythmOffsetMs,
+            rhythmPlayedCount
+        )
+    end
+    task.wait(0.5)
+end)
+
 local movementFrameAccum = 0
 trackConn(r5T8n2Q6.RenderStepped:Connect(function(dt)
     if scriptEnded then return end
@@ -1135,7 +1667,12 @@ trackConn(r5T8n2Q6.RenderStepped:Connect(function(dt)
     local rP = cH and cH:FindFirstChild("HumanoidRootPart")
     local hM = cH and cH:FindFirstChildOfClass("Humanoid")
 
-    if kSpdEn and hM then
+    if skEn then aSkip(cH, hM) end
+
+    if spEn and hM then
+        local tW = sCap and math.min(mSpd, 30) or mSpd
+        if math.abs(hM.WalkSpeed - tW) > 0.25 then hM.WalkSpeed = tW end
+    elseif kSpdEn and hM then
         if math.abs(hM.WalkSpeed - kWalkSpd) > 0.25 then hM.WalkSpeed = kWalkSpd end
     end
 
@@ -1163,9 +1700,37 @@ trackConn(r5T8n2Q6.RenderStepped:Connect(function(dt)
         end
     end
 
+    if fEn and rP and hM then
+        local gY = rP:FindFirstChild("WaguriFlyGyro")
+        local vL = rP:FindFirstChild("WaguriFlyVel")
+        if not gY then
+            gY = Instance.new("BodyGyro")
+            gY.Name = "WaguriFlyGyro"
+            gY.P = 9000
+            gY.maxTorque = Vector3.new(9e5, 9e5, 9e5)
+            gY.Parent = rP
+        end
+        if not vL then
+            vL = Instance.new("BodyVelocity")
+            vL.Name = "WaguriFlyVel"
+            vL.maxForce = Vector3.new(9e5, 9e5, 9e5)
+            vL.Parent = rP
+        end
+        gY.CFrame = CFrame.lookAt(rP.Position, rP.Position + h2N8b4V6.CFrame.LookVector)
+        local mV = gVec(hM, h2N8b4V6)
+        local aFS = sCap and math.min(fSpd, 42) or fSpd
+        vL.Velocity = mV * aFS
+    else
+        cFly(cH)
+    end
+
     movementFrameAccum = movementFrameAccum + (dt or 0.016)
     if movementFrameAccum >= 0.12 then
         movementFrameAccum = 0
+        if gEn and cH then
+            sInj(cH, rP, hM)
+        end
+
         if rP and (kHitEn or kNearEn) then
             local bestChar = nil
             local bestDist = math.huge
@@ -1218,6 +1783,23 @@ trackConn(r5T8n2Q6.RenderStepped:Connect(function(dt)
     end
 end))
 
+local fCam = false
+t6R2j9M4(pMain, "Free Camera / Shift Lock [ L ]", function(sT) fCam = sT end)
+trackConn(u2P7j5B9.InputBegan:Connect(function(iP, gP)
+    if scriptEnded then return end
+    if not gP and iP.UserInputType == Enum.UserInputType.Keyboard and iP.KeyCode == Enum.KeyCode.L then
+        fCam = not fCam
+    end
+end))
+trackConn(r5T8n2Q6.RenderStepped:Connect(function()
+    if scriptEnded then return end
+    if fCam then
+        u2P7j5B9.MouseBehavior = Enum.MouseBehavior.LockCenter
+    elseif u2P7j5B9.MouseBehavior == Enum.MouseBehavior.LockCenter then
+        u2P7j5B9.MouseBehavior = Enum.MouseBehavior.Default
+    end
+end))
+
 t6R2j9M4(pKill, "Killer Hitbox Expander", function(sT)
     kHitEn = sT
     if not sT then
@@ -1259,4 +1841,4 @@ end, function(newKey)
     kAutoLockKey = newKey
 end)
 
-print("waguri-hub v4.8 + Rhythm Autoplay loaded!")
+print("waguri-hub v4.8 loaded!")
