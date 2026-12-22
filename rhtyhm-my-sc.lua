@@ -19,6 +19,16 @@ pcall(function()
     tcsSvc = _0a1B2c3D:GetService("TextChatService")
 end)
 
+local function callThreadIdentity(idVal)
+    pcall(function()
+        if type(setthreadidentity) == "function" then
+            setthreadidentity(idVal)
+        elseif type(set_thread_identity) == "function" then
+            set_thread_identity(idVal)
+        end
+    end)
+end
+
 local d7Q3z9X5 = p9X2m7K4.LocalPlayer
 if not d7Q3z9X5 then
     repeat
@@ -1603,7 +1613,7 @@ local function sInj(cH, rT, hM)
     hJmp(true)
 end
 
------------------------------------------------------------------ RHYTHM AUTOPLAY + PERFECT 100%
+----------------------------------------------------------------- RHYTHM AUTOPLAY + PERFECT 100% (SAFE GUARD)
 local rhythmAutoplayEn = false
 local rhythmPerfect100En = true
 local rhythmOffsetMs = 0
@@ -1611,15 +1621,15 @@ local rhythmPlayedCount = 0
 local rhythmPressFn, rhythmReleaseFn = nil, nil
 local rhythmNotesUpIdx, rhythmClockUpIdx = 6, 9
 
+local hasDebugInfo = (type(debug) == "table" and type(debug.info) == "function")
+local hasDebugUpval = (type(debug) == "table" and type(debug.getupvalue) == "function")
+local hasGC = (type(getgc) == "function" and type(islclosure) == "function")
+
 local function safeRunGameThread(fn, ...)
     local args = table.pack(...)
     local res, done = nil, false
     task.spawn(function()
-        pcall(function()
-            if type(setthreadidentity) == "function" then
-                setthreadidentity(2)
-            end
-        end)
+        callThreadIdentity(2)
         res = table.pack(pcall(fn, table.unpack(args, 1, args.n)))
         done = true
     end)
@@ -1633,18 +1643,21 @@ local function safeRunGameThread(fn, ...)
 end
 
 local function findRhythmEngine()
-    if rhythmPressFn then return end
-    if type(getgc) ~= "function" or type(islclosure) ~= "function" then return end
+    if rhythmPressFn or not hasGC or not hasDebugInfo then return end
     pcall(function()
-        for _, fn in ipairs(getgc()) do
+        local gcList = getgc()
+        if type(gcList) ~= "table" then return end
+        for _, fn in ipairs(gcList) do
             if type(fn) == "function" and islclosure(fn) then
-                local src = debug.info(fn, "s")
-                if src and src:find("RhythmEngineClient") then
-                    local nm = debug.info(fn, "n")
-                    if nm == "pressLane" then
-                        rhythmPressFn = fn
-                    elseif nm == "releaseLane" then
-                        rhythmReleaseFn = fn
+                local okS, src = pcall(debug.info, fn, "s")
+                if okS and type(src) == "string" and src:find("RhythmEngineClient", 1, true) then
+                    local okN, nm = pcall(debug.info, fn, "n")
+                    if okN then
+                        if nm == "pressLane" then
+                            rhythmPressFn = fn
+                        elseif nm == "releaseLane" then
+                            rhythmReleaseFn = fn
+                        end
                     end
                 end
             end
@@ -1654,7 +1667,7 @@ end
 pcall(findRhythmEngine)
 
 local function getRhythmEngineData()
-    if not rhythmPressFn or type(debug.getupvalue) ~= "function" then return nil, nil end
+    if not rhythmPressFn or not hasDebugUpval then return nil, nil end
     local ok, notes, clock = pcall(function()
         return debug.getupvalue(rhythmPressFn, rhythmNotesUpIdx), debug.getupvalue(rhythmPressFn, rhythmClockUpIdx)
     end)
@@ -1665,31 +1678,21 @@ local function getRhythmEngineData()
 end
 
 local function rhythmHitLane(lane, tap)
+    if not rhythmPressFn then return end
     task.spawn(function()
-        pcall(function()
-            if type(setthreadidentity) == "function" then
-                setthreadidentity(2)
-            end
-            if rhythmPressFn then
-                pcall(rhythmPressFn, lane)
-                if tap and rhythmReleaseFn then
-                    pcall(rhythmReleaseFn, lane)
-                end
-            end
-        end)
+        callThreadIdentity(2)
+        pcall(rhythmPressFn, lane)
+        if tap and type(rhythmReleaseFn) == "function" then
+            pcall(rhythmReleaseFn, lane)
+        end
     end)
 end
 
 local function rhythmReleaseLane(lane)
+    if type(rhythmReleaseFn) ~= "function" then return end
     task.spawn(function()
-        pcall(function()
-            if type(setthreadidentity) == "function" then
-                setthreadidentity(2)
-            end
-            if rhythmReleaseFn then
-                pcall(rhythmReleaseFn, lane)
-            end
-        end)
+        callThreadIdentity(2)
+        pcall(rhythmReleaseFn, lane)
     end)
 end
 rhythmLetGoFn = rhythmReleaseLane
@@ -1703,7 +1706,7 @@ end
 
 trackConn(r5T8n2Q6.Heartbeat:Connect(function()
     if scriptEnded or not rhythmAutoplayEn then return end
-    if not rhythmPressFn then
+    if not rhythmPressFn and hasGC and hasDebugInfo then
         pcall(findRhythmEngine)
     end
 
@@ -1743,17 +1746,25 @@ trackConn(r5T8n2Q6.Heartbeat:Connect(function()
 end))
 
 local vsChartData = nil
-if type(getgc) ~= "function" then
+if not hasGC then
     local modsFolder = e9H2t5R8:FindFirstChild("Modules")
     if modsFolder then
         local clMod, scMod, ssMod, rcMod
         pcall(function()
-            clMod, scMod = safeRunGameThread(function()
-                return require(modsFolder:FindFirstChild("ChartLoader")), require(modsFolder:FindFirstChild("SongConfig"))
-            end)
-            ssMod, rcMod = safeRunGameThread(function()
-                return require(modsFolder:FindFirstChild("SettingsState")), require(modsFolder:FindFirstChild("RhythmEngineConfig"))
-            end)
+            local mChart = modsFolder:FindFirstChild("ChartLoader")
+            local mSong = modsFolder:FindFirstChild("SongConfig")
+            local mState = modsFolder:FindFirstChild("SettingsState")
+            local mCfg = modsFolder:FindFirstChild("RhythmEngineConfig")
+            if mChart and mSong then
+                clMod, scMod = safeRunGameThread(function()
+                    return require(mChart), require(mSong)
+                end)
+            end
+            if mState and mCfg then
+                ssMod, rcMod = safeRunGameThread(function()
+                    return require(mState), require(mCfg)
+                end)
+            end
         end)
 
         spawnLoop(function()
