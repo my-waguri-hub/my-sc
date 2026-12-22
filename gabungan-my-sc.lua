@@ -1,4 +1,5 @@
 local _0a1B2c3D = game
+_0a1B2c3D = game
 if not _0a1B2c3D:IsLoaded() then
     _0a1B2c3D.Loaded:Wait()
 end
@@ -467,7 +468,8 @@ n3F7y1V4.Parent = w7L3s6D9
 n3F7y1V4.BackgroundTransparency = 1
 n3F7y1V4.Position = UDim2.new(0, 6, 0, 8)
 n3F7y1V4.Size = UDim2.new(1, -12, 1, -80)
-n3F7y1V4.CanvasSize = UDim2.new(0, 0, 0, 340)
+n3F7y1V4.CanvasSize = UDim2.new(0, 0, 0, 0)
+n3F7y1V4.AutomaticCanvasSize = Enum.AutomaticSize.Y
 n3F7y1V4.ScrollBarThickness = 2
 
 local y6H2r8M5 = Instance.new("UIListLayout")
@@ -598,7 +600,8 @@ local function p3Z8q2K6(n0, cH)
     pG.BackgroundTransparency = 1
     pG.Position = UDim2.new(0, 165, 0, 44)
     pG.Size = UDim2.new(1, -173, 1, -50)
-    pG.CanvasSize = UDim2.new(0, 0, 0, cH or 620)
+    pG.CanvasSize = UDim2.new(0, 0, 0, 0)
+    pG.AutomaticCanvasSize = Enum.AutomaticSize.Y
     pG.ScrollBarThickness = 3
     pG.Visible = false
     local lA = Instance.new("UIListLayout")
@@ -1190,9 +1193,7 @@ local function gVec(hM, cM)
     return Vector3.zero
 end
 
--- ==========================================
--- AUTO SKILL CHECK (PERFECT HIT - SURVIVOR)
--- ==========================================
+----------------------------------------------------------------- AUTO SKILL CHECK (PERFECT HIT - SURVIVOR)
 local autoSkillCheckEn = false
 local skillCheckPerfect100En = true
 local scTouchId = 8822
@@ -1289,6 +1290,42 @@ trackConn(r5T8n2Q6.Heartbeat:Connect(function()
     end
 end))
 
+t6R2j9M4(pSurv, "Auto Skill Check (Perfect)", function(sT)
+    autoSkillCheckEn = sT
+    if not sT then
+        scIsProcessingHit = false
+    end
+end)
+
+t6R2j9M4(pSurv, "Skill Check Perfect 100%", function(sT)
+    skillCheckPerfect100En = sT
+end, true)
+
+local scStatusLabel = Instance.new("TextLabel")
+scStatusLabel.Name = "SkillCheckStatusLabel"
+scStatusLabel.Parent = pSurv
+scStatusLabel.BackgroundColor3 = Color3.fromRGB(22, 22, 30)
+scStatusLabel.BackgroundTransparency = 0.1
+scStatusLabel.Size = UDim2.new(1, -8, 0, 34)
+scStatusLabel.Font = Enum.Font.GothamSemibold
+scStatusLabel.Text = "Auto Skill Check: OFF | Perfect 100%: ON | Hit: 0"
+scStatusLabel.TextColor3 = Color3.fromRGB(0, 255, 200)
+scStatusLabel.TextSize = 11
+scStatusLabel.TextWrapped = true
+Instance.new("UICorner", scStatusLabel).CornerRadius = UDim.new(0, 6)
+
+spawnLoop(function()
+    if m4F8e1Y6.Visible and pSurv.Visible then
+        scStatusLabel.Text = string.format(
+            "Auto Skill Check: %s | Perfect 100%%: %s | Hit: %d",
+            autoSkillCheckEn and "ON" or "OFF",
+            skillCheckPerfect100En and "ON" or "OFF",
+            scHitCount
+        )
+    end
+    task.wait(0.4)
+end)
+
 local kSpdEn = false
 local kWalkSpd = 24
 local kHitEn = false
@@ -1361,9 +1398,7 @@ local function sInj(cH, rT, hM)
     hJmp(true)
 end
 
--- ==========================================
--- RHYTHM AUTOPLAY + PERFECT 100%
--- ==========================================
+----------------------------------------------------------------- RHYTHM AUTOPLAY + PERFECT 100%
 local rhythmAutoplayEn = false
 local rhythmPerfect100En = true
 local rhythmOffsetMs = 0
@@ -1371,19 +1406,15 @@ local rhythmPlayedCount = 0
 local rhythmPressFn, rhythmReleaseFn = nil, nil
 local rhythmNotesUpIdx, rhythmClockUpIdx = 6, 9
 
-local function trySetGameThread()
-    pcall(function()
-        if type(setthreadidentity) == "function" then
-            setthreadidentity(2)
-        end
-    end)
-end
-
 local function safeRunGameThread(fn, ...)
     local args = table.pack(...)
     local res, done = nil, false
     task.spawn(function()
-        trySetGameThread()
+        pcall(function()
+            if type(setthreadidentity) == "function" then
+                setthreadidentity(2)
+            end
+        end)
         res = table.pack(pcall(fn, table.unpack(args, 1, args.n)))
         done = true
     end)
@@ -1400,19 +1431,15 @@ local function findRhythmEngine()
     if rhythmPressFn then return end
     if type(getgc) ~= "function" or type(islclosure) ~= "function" then return end
     pcall(function()
-        local gcList = getgc()
-        if type(gcList) ~= "table" then return end
-        for _, fn in ipairs(gcList) do
+        for _, fn in ipairs(getgc()) do
             if type(fn) == "function" and islclosure(fn) then
-                local okSrc, src = pcall(debug.info, fn, "s")
-                if okSrc and src and src:find("RhythmEngineClient") then
-                    local okNm, nm = pcall(debug.info, fn, "n")
-                    if okNm then
-                        if nm == "pressLane" then
-                            rhythmPressFn = fn
-                        elseif nm == "releaseLane" then
-                            rhythmReleaseFn = fn
-                        end
+                local src = debug.info(fn, "s")
+                if src and src:find("RhythmEngineClient") then
+                    local nm = debug.info(fn, "n")
+                    if nm == "pressLane" then
+                        rhythmPressFn = fn
+                    elseif nm == "releaseLane" then
+                        rhythmReleaseFn = fn
                     end
                 end
             end
@@ -1434,22 +1461,30 @@ end
 
 local function rhythmHitLane(lane, tap)
     task.spawn(function()
-        trySetGameThread()
-        if rhythmPressFn then
-            pcall(rhythmPressFn, lane)
-            if tap and rhythmReleaseFn then
-                pcall(rhythmReleaseFn, lane)
+        pcall(function()
+            if type(setthreadidentity) == "function" then
+                setthreadidentity(2)
             end
-        end
+            if rhythmPressFn then
+                pcall(rhythmPressFn, lane)
+                if tap and rhythmReleaseFn then
+                    pcall(rhythmReleaseFn, lane)
+                end
+            end
+        end)
     end)
 end
 
 local function rhythmReleaseLane(lane)
     task.spawn(function()
-        trySetGameThread()
-        if rhythmReleaseFn then
-            pcall(rhythmReleaseFn, lane)
-        end
+        pcall(function()
+            if type(setthreadidentity) == "function" then
+                setthreadidentity(2)
+            end
+            if rhythmReleaseFn then
+                pcall(rhythmReleaseFn, lane)
+            end
+        end)
     end)
 end
 rhythmLetGoFn = rhythmReleaseLane
@@ -1982,42 +2017,6 @@ t6R2j9M4(pSurv, "God Mode (Client Attempt)", function(sT)
             end)
         end
     end
-end)
-
-t6R2j9M4(pSurv, "Auto Skill Check (Perfect)", function(sT)
-    autoSkillCheckEn = sT
-    if not sT then
-        scIsProcessingHit = false
-    end
-end)
-
-t6R2j9M4(pSurv, "Skill Check Perfect 100%", function(sT)
-    skillCheckPerfect100En = sT
-end, true)
-
-local scStatusLabel = Instance.new("TextLabel")
-scStatusLabel.Name = "SkillCheckStatusLabel"
-scStatusLabel.Parent = pSurv
-scStatusLabel.BackgroundColor3 = Color3.fromRGB(22, 22, 30)
-scStatusLabel.BackgroundTransparency = 0.1
-scStatusLabel.Size = UDim2.new(1, -8, 0, 34)
-scStatusLabel.Font = Enum.Font.GothamSemibold
-scStatusLabel.Text = "Auto Skill Check: OFF | Perfect 100%: ON | Hit: 0"
-scStatusLabel.TextColor3 = Color3.fromRGB(0, 255, 200)
-scStatusLabel.TextSize = 11
-scStatusLabel.TextWrapped = true
-Instance.new("UICorner", scStatusLabel).CornerRadius = UDim.new(0, 6)
-
-spawnLoop(function()
-    if m4F8e1Y6.Visible and pSurv.Visible then
-        scStatusLabel.Text = string.format(
-            "Auto Skill Check: %s | Perfect 100%%: %s | Hit: %d",
-            autoSkillCheckEn and "ON" or "OFF",
-            skillCheckPerfect100En and "ON" or "OFF",
-            scHitCount
-        )
-    end
-    task.wait(0.4)
 end)
 
 t6R2j9M4(pSurv, "Auto Parry Deger", function(sT) aPR = sT end)
