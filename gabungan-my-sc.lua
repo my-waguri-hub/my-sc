@@ -1,5 +1,4 @@
 local _0a1B2c3D = game
-_0a1B2c3D = game
 if not _0a1B2c3D:IsLoaded() then
     _0a1B2c3D.Loaded:Wait()
 end
@@ -468,7 +467,7 @@ n3F7y1V4.Parent = w7L3s6D9
 n3F7y1V4.BackgroundTransparency = 1
 n3F7y1V4.Position = UDim2.new(0, 6, 0, 8)
 n3F7y1V4.Size = UDim2.new(1, -12, 1, -80)
-n3F7y1V4.CanvasSize = UDim2.new(0, 0, 0, 330)
+n3F7y1V4.CanvasSize = UDim2.new(0, 0, 0, 340)
 n3F7y1V4.ScrollBarThickness = 2
 
 local y6H2r8M5 = Instance.new("UIListLayout")
@@ -1372,15 +1371,19 @@ local rhythmPlayedCount = 0
 local rhythmPressFn, rhythmReleaseFn = nil, nil
 local rhythmNotesUpIdx, rhythmClockUpIdx = 6, 9
 
+local function trySetGameThread()
+    pcall(function()
+        if type(setthreadidentity) == "function" then
+            setthreadidentity(2)
+        end
+    end)
+end
+
 local function safeRunGameThread(fn, ...)
     local args = table.pack(...)
     local res, done = nil, false
     task.spawn(function()
-        pcall(function()
-            if type(setthreadidentity) == "function" then
-                setthreadidentity(2)
-            end
-        end)
+        trySetGameThread()
         res = table.pack(pcall(fn, table.unpack(args, 1, args.n)))
         done = true
     end)
@@ -1397,15 +1400,19 @@ local function findRhythmEngine()
     if rhythmPressFn then return end
     if type(getgc) ~= "function" or type(islclosure) ~= "function" then return end
     pcall(function()
-        for _, fn in ipairs(getgc()) do
+        local gcList = getgc()
+        if type(gcList) ~= "table" then return end
+        for _, fn in ipairs(gcList) do
             if type(fn) == "function" and islclosure(fn) then
-                local src = debug.info(fn, "s")
-                if src and src:find("RhythmEngineClient") then
-                    local nm = debug.info(fn, "n")
-                    if nm == "pressLane" then
-                        rhythmPressFn = fn
-                    elseif nm == "releaseLane" then
-                        rhythmReleaseFn = fn
+                local okSrc, src = pcall(debug.info, fn, "s")
+                if okSrc and src and src:find("RhythmEngineClient") then
+                    local okNm, nm = pcall(debug.info, fn, "n")
+                    if okNm then
+                        if nm == "pressLane" then
+                            rhythmPressFn = fn
+                        elseif nm == "releaseLane" then
+                            rhythmReleaseFn = fn
+                        end
                     end
                 end
             end
@@ -1427,30 +1434,22 @@ end
 
 local function rhythmHitLane(lane, tap)
     task.spawn(function()
-        pcall(function()
-            if type(setthreadidentity) == "function" then
-                setthreadidentity(2)
+        trySetGameThread()
+        if rhythmPressFn then
+            pcall(rhythmPressFn, lane)
+            if tap and rhythmReleaseFn then
+                pcall(rhythmReleaseFn, lane)
             end
-            if rhythmPressFn then
-                pcall(rhythmPressFn, lane)
-                if tap and rhythmReleaseFn then
-                    pcall(rhythmReleaseFn, lane)
-                end
-            end
-        end)
+        end
     end)
 end
 
 local function rhythmReleaseLane(lane)
     task.spawn(function()
-        pcall(function()
-            if type(setthreadidentity) == "function" then
-                setthreadidentity(2)
-            end
-            if rhythmReleaseFn then
-                pcall(rhythmReleaseFn, lane)
-            end
-        end)
+        trySetGameThread()
+        if rhythmReleaseFn then
+            pcall(rhythmReleaseFn, lane)
+        end
     end)
 end
 rhythmLetGoFn = rhythmReleaseLane
