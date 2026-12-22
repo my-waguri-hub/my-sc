@@ -14,7 +14,7 @@ local w4G7s3E1 = _0a1B2c3D:GetService("Workspace")
 local e9H2t5R8 = _0a1B2c3D:GetService("ReplicatedStorage")
 local m1Y6c4L0 = _0a1B2c3D:GetService("MarketplaceService")
 local tw7S2p9K = _0a1B2c3D:GetService("TweenService")
-local g9S4v1B2 = _0a1B2c3D:GetService("GuiService")
+local g9Q4x1M8 = _0a1B2c3D:GetService("GuiService")
 
 local d7Q3z9X5 = p9X2m7K4.LocalPlayer
 if not d7Q3z9X5 then
@@ -402,20 +402,12 @@ x9B2z7J5.TextColor3 = Color3.fromRGB(255, 255, 255)
 x9B2z7J5.TextSize = 12
 Instance.new("UICorner", x9B2z7J5).CornerRadius = UDim.new(1, 0)
 
-local rhythmHolding = {}
-local rhythmLetGoFn = nil
+local autoSkillCheckEnabled = false
 
 local function endEntireScript()
     if scriptEnded then return end
     scriptEnded = true
-    pcall(function()
-        if type(rhythmLetGoFn) == "function" then
-            for lane in pairs(rhythmHolding) do
-                rhythmLetGoFn(lane)
-            end
-            table.clear(rhythmHolding)
-        end
-    end)
+    autoSkillCheckEnabled = false
     for _, conn in ipairs(activeConnections) do
         pcall(function() conn:Disconnect() end)
     end
@@ -468,8 +460,7 @@ n3F7y1V4.Parent = w7L3s6D9
 n3F7y1V4.BackgroundTransparency = 1
 n3F7y1V4.Position = UDim2.new(0, 6, 0, 8)
 n3F7y1V4.Size = UDim2.new(1, -12, 1, -80)
-n3F7y1V4.CanvasSize = UDim2.new(0, 0, 0, 0)
-n3F7y1V4.AutomaticCanvasSize = Enum.AutomaticSize.Y
+n3F7y1V4.CanvasSize = UDim2.new(0, 0, 0, 290)
 n3F7y1V4.ScrollBarThickness = 2
 
 local y6H2r8M5 = Instance.new("UIListLayout")
@@ -600,8 +591,7 @@ local function p3Z8q2K6(n0, cH)
     pG.BackgroundTransparency = 1
     pG.Position = UDim2.new(0, 165, 0, 44)
     pG.Size = UDim2.new(1, -173, 1, -50)
-    pG.CanvasSize = UDim2.new(0, 0, 0, 0)
-    pG.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    pG.CanvasSize = UDim2.new(0, 0, 0, cH or 620)
     pG.ScrollBarThickness = 3
     pG.Visible = false
     local lA = Instance.new("UIListLayout")
@@ -613,15 +603,12 @@ end
 
 local pInfo = p3Z8q2K6("Info", 480)
 local pMain = p3Z8q2K6("Main", 660)
-local pSurv = p3Z8q2K6("Survivor", 480)
+local pSurv = p3Z8q2K6("Survivor", 520)
 local pVis = p3Z8q2K6("Visual", 920)
 local pCross = p3Z8q2K6("Crosshair", 680)
 local pKill = p3Z8q2K6("Killer", 300)
 local pTp = p3Z8q2K6("Teleport", 240)
-local pRhythm = p3Z8q2K6("Rhythm", 340)
 pInfo.Visible = true
-
-local allPages = { pInfo, pMain, pSurv, pVis, pCross, pKill, pTp, pRhythm }
 
 local function n1W5d8X3(tX, tP)
     local bT = Instance.new("TextButton")
@@ -634,9 +621,13 @@ local function n1W5d8X3(tX, tP)
     bT.TextSize = 11
     Instance.new("UICorner", bT).CornerRadius = UDim.new(0, 6)
     bT.MouseButton1Click:Connect(function()
-        for _, pg in ipairs(allPages) do
-            pg.Visible = false
-        end
+        pInfo.Visible = false
+        pMain.Visible = false
+        pSurv.Visible = false
+        pVis.Visible = false
+        pCross.Visible = false
+        pKill.Visible = false
+        pTp.Visible = false
         tP.Visible = true
     end)
     return bT
@@ -649,7 +640,6 @@ n1W5d8X3("Visual & ESP", pVis)
 n1W5d8X3("Crosshair", pCross)
 n1W5d8X3("Killer", pKill)
 n1W5d8X3("Teleport", pTp)
-n1W5d8X3("Rhythm Autoplay", pRhythm)
 
 local function t6R2j9M4(pG, tT, cB, initialOn)
     local cN = Instance.new("Frame")
@@ -1193,139 +1183,6 @@ local function gVec(hM, cM)
     return Vector3.zero
 end
 
------------------------------------------------------------------ AUTO SKILL CHECK (PERFECT HIT - SURVIVOR)
-local autoSkillCheckEn = false
-local skillCheckPerfect100En = true
-local scTouchId = 8822
-local scActionPath = "Survivor-mob.Controls.action.check"
-local scIsProcessingHit = false
-local scHitCount = 0
-
-local function getSkillCheckActionTarget()
-    local pg = d7Q3z9X5:FindFirstChild("PlayerGui")
-    if not pg then return nil end
-    local cur = pg
-    for seg in string.gmatch(scActionPath, "[^%.]+") do
-        cur = cur and cur:FindFirstChild(seg)
-    end
-    return cur
-end
-
-local function triggerSkillCheckHit()
-    local b = getSkillCheckActionTarget()
-    if b and b:IsA("GuiObject") then
-        local p, s, i = b.AbsolutePosition, b.AbsoluteSize, g9S4v1B2:GetGuiInset()
-        local cx, cy = p.X + (s.X / 2) + i.X, p.Y + (s.Y / 2) + i.Y
-        pcall(function()
-            v6K1d8F3:SendTouchEvent(scTouchId, 0, cx, cy)
-            task.wait(0.002)
-            v6K1d8F3:SendTouchEvent(scTouchId, 2, cx, cy)
-        end)
-    else
-        pcall(function()
-            v6K1d8F3:SendKeyEvent(true, Enum.KeyCode.Space, false, _0a1B2c3D)
-            task.wait(0.002)
-            v6K1d8F3:SendKeyEvent(false, Enum.KeyCode.Space, false, _0a1B2c3D)
-        end)
-    end
-end
-
-local function isSurvivorTeam()
-    local team = d7Q3z9X5.Team
-    local teamName = team and team.Name:lower() or ""
-    if teamName:find("killer") or teamName:find("spectator") or teamName:find("lobby") then
-        return false
-    end
-    return true
-end
-
-trackConn(r5T8n2Q6.Heartbeat:Connect(function()
-    if scriptEnded or not autoSkillCheckEn then
-        scIsProcessingHit = false
-        return
-    end
-    if not isSurvivorTeam() then
-        scIsProcessingHit = false
-        return
-    end
-
-    local pg = d7Q3z9X5:FindFirstChild("PlayerGui")
-    local prompt = pg and pg:FindFirstChild("SkillCheckPromptGui")
-    if not prompt then
-        scIsProcessingHit = false
-        return
-    end
-
-    local check = prompt:FindFirstChild("Check")
-    if not check or not check.Visible or not check.Parent then
-        scIsProcessingHit = false
-        return
-    end
-
-    local line = check:FindFirstChild("Line")
-    local goal = check:FindFirstChild("Goal")
-    if not (line and goal) then return end
-
-    local lr = (line.Rotation or 0) % 360
-    local gr = (goal.Rotation or 0) % 360
-
-    local startOffset = skillCheckPerfect100En and 102 or 96
-    local endOffset = skillCheckPerfect100En and 116 or 122
-
-    local ss = (gr + startOffset) % 360
-    local se = (gr + endOffset) % 360
-    local isInZone = (ss > se and (lr >= ss or lr <= se)) or (lr >= ss and lr <= se)
-
-    if not isInZone and scIsProcessingHit then
-        scIsProcessingHit = false
-    end
-
-    if not scIsProcessingHit and isInZone then
-        scIsProcessingHit = true
-        scHitCount += 1
-        triggerSkillCheckHit()
-        task.delay(0.02, function()
-            scIsProcessingHit = false
-        end)
-    end
-end))
-
-t6R2j9M4(pSurv, "Auto Skill Check (Perfect)", function(sT)
-    autoSkillCheckEn = sT
-    if not sT then
-        scIsProcessingHit = false
-    end
-end)
-
-t6R2j9M4(pSurv, "Skill Check Perfect 100%", function(sT)
-    skillCheckPerfect100En = sT
-end, true)
-
-local scStatusLabel = Instance.new("TextLabel")
-scStatusLabel.Name = "SkillCheckStatusLabel"
-scStatusLabel.Parent = pSurv
-scStatusLabel.BackgroundColor3 = Color3.fromRGB(22, 22, 30)
-scStatusLabel.BackgroundTransparency = 0.1
-scStatusLabel.Size = UDim2.new(1, -8, 0, 34)
-scStatusLabel.Font = Enum.Font.GothamSemibold
-scStatusLabel.Text = "Auto Skill Check: OFF | Perfect 100%: ON | Hit: 0"
-scStatusLabel.TextColor3 = Color3.fromRGB(0, 255, 200)
-scStatusLabel.TextSize = 11
-scStatusLabel.TextWrapped = true
-Instance.new("UICorner", scStatusLabel).CornerRadius = UDim.new(0, 6)
-
-spawnLoop(function()
-    if m4F8e1Y6.Visible and pSurv.Visible then
-        scStatusLabel.Text = string.format(
-            "Auto Skill Check: %s | Perfect 100%%: %s | Hit: %d",
-            autoSkillCheckEn and "ON" or "OFF",
-            skillCheckPerfect100En and "ON" or "OFF",
-            scHitCount
-        )
-    end
-    task.wait(0.4)
-end)
-
 local kSpdEn = false
 local kWalkSpd = 24
 local kHitEn = false
@@ -1398,326 +1255,100 @@ local function sInj(cH, rT, hM)
     hJmp(true)
 end
 
------------------------------------------------------------------ RHYTHM AUTOPLAY + PERFECT 100%
-local rhythmAutoplayEn = false
-local rhythmPerfect100En = true
-local rhythmOffsetMs = 0
-local rhythmPlayedCount = 0
-local rhythmPressFn, rhythmReleaseFn = nil, nil
-local rhythmNotesUpIdx, rhythmClockUpIdx = 6, 9
+-- ==========================================
+-- AUTO SKILL CHECK (PERFECT)
+-- ==========================================
+local ASC_TouchID = 8822
+local ASC_ActionPath = "Survivor-mob.Controls.action.check"
+local ASC_IsProcessingHit = false
+local ASC_StartOffset = 102
+local ASC_EndOffset = 116
 
-local function safeRunGameThread(fn, ...)
-    local args = table.pack(...)
-    local res, done = nil, false
-    task.spawn(function()
+local function ascIsSurvivor()
+    local team = d7Q3z9X5.Team
+    local teamName = team and team.Name:lower() or ""
+    if teamName:find("killer") or teamName:find("spectator") or teamName:find("lobby") or teamName == "" then
+        return false
+    end
+    return teamName:find("survivor") ~= nil
+end
+
+local function ascGetActionTarget()
+    local pG = d7Q3z9X5:FindFirstChild("PlayerGui")
+    if not pG then return nil end
+    local current = pG
+    for segment in string.gmatch(ASC_ActionPath, "[^%.]+") do
+        current = current and current:FindFirstChild(segment)
+    end
+    return current
+end
+
+local function ascTriggerPerfectHit()
+    local b = ascGetActionTarget()
+    if b and b:IsA("GuiObject") then
+        local p, s, i = b.AbsolutePosition, b.AbsoluteSize, g9Q4x1M8:GetGuiInset()
+        local cx, cy = p.X + (s.X / 2) + i.X, p.Y + (s.Y / 2) + i.Y
         pcall(function()
-            if type(setthreadidentity) == "function" then
-                setthreadidentity(2)
-            end
+            v6K1d8F3:SendTouchEvent(ASC_TouchID, 0, cx, cy)
+            task.wait(0.002)
+            v6K1d8F3:SendTouchEvent(ASC_TouchID, 2, cx, cy)
         end)
-        res = table.pack(pcall(fn, table.unpack(args, 1, args.n)))
-        done = true
-    end)
-    local t0 = os.clock()
-    while not done and (os.clock() - t0) < 1.5 do
-        task.wait()
-    end
-    if res and res[1] then
-        return table.unpack(res, 2, res.n)
-    end
-end
-
-local function findRhythmEngine()
-    if rhythmPressFn then return end
-    if type(getgc) ~= "function" or type(islclosure) ~= "function" then return end
-    pcall(function()
-        for _, fn in ipairs(getgc()) do
-            if type(fn) == "function" and islclosure(fn) then
-                local src = debug.info(fn, "s")
-                if src and src:find("RhythmEngineClient") then
-                    local nm = debug.info(fn, "n")
-                    if nm == "pressLane" then
-                        rhythmPressFn = fn
-                    elseif nm == "releaseLane" then
-                        rhythmReleaseFn = fn
-                    end
-                end
-            end
-        end
-    end)
-end
-pcall(findRhythmEngine)
-
-local function getRhythmEngineData()
-    if not rhythmPressFn or type(debug.getupvalue) ~= "function" then return nil, nil end
-    local ok, notes, clock = pcall(function()
-        return debug.getupvalue(rhythmPressFn, rhythmNotesUpIdx), debug.getupvalue(rhythmPressFn, rhythmClockUpIdx)
-    end)
-    if ok and type(notes) == "table" and #notes > 0 and type(notes[1]) == "table" and notes[1].Time and type(clock) == "function" then
-        return notes, clock
-    end
-    return nil, nil
-end
-
-local function rhythmHitLane(lane, tap)
-    task.spawn(function()
+    else
         pcall(function()
-            if type(setthreadidentity) == "function" then
-                setthreadidentity(2)
-            end
-            if rhythmPressFn then
-                pcall(rhythmPressFn, lane)
-                if tap and rhythmReleaseFn then
-                    pcall(rhythmReleaseFn, lane)
-                end
-            end
+            v6K1d8F3:SendKeyEvent(true, Enum.KeyCode.Space, false, _0a1B2c3D)
+            task.wait(0.002)
+            v6K1d8F3:SendKeyEvent(false, Enum.KeyCode.Space, false, _0a1B2c3D)
         end)
-    end)
-end
-
-local function rhythmReleaseLane(lane)
-    task.spawn(function()
-        pcall(function()
-            if type(setthreadidentity) == "function" then
-                setthreadidentity(2)
-            end
-            if rhythmReleaseFn then
-                pcall(rhythmReleaseFn, lane)
-            end
-        end)
-    end)
-end
-rhythmLetGoFn = rhythmReleaseLane
-
-local function calcRhythmOffset()
-    if rhythmPerfect100En then
-        return 0
     end
-    return (math.random() * 2 - 1) * 0.0015
 end
 
 trackConn(r5T8n2Q6.Heartbeat:Connect(function()
-    if scriptEnded or not rhythmAutoplayEn then return end
-    if not rhythmPressFn then
-        pcall(findRhythmEngine)
+    if scriptEnded or not autoSkillCheckEnabled then
+        ASC_IsProcessingHit = false
+        return
     end
-
-    local notes, clock = getRhythmEngineData()
-    if not notes then
-        table.clear(rhythmHolding)
+    if not ascIsSurvivor() then
+        ASC_IsProcessingHit = false
         return
     end
 
-    local okClock, rawNow = pcall(clock)
-    if not okClock or type(rawNow) ~= "number" then return end
-    local now = rawNow - (rhythmOffsetMs / 1000)
-
-    for lane, n in pairs(rhythmHolding) do
-        if now >= n.Time + (n.Duration or 0) then
-            rhythmHolding[lane] = nil
-            rhythmReleaseLane(lane)
-        end
+    local pG = d7Q3z9X5:FindFirstChild("PlayerGui")
+    local prompt = pG and pG:FindFirstChild("SkillCheckPromptGui")
+    if not prompt then
+        ASC_IsProcessingHit = false
+        return
     end
 
-    for _, n in ipairs(notes) do
-        if n.Time > now + 0.12 then break end
-        if not (n._judged or n._holding or n._hidden) and not rhythmHolding[n.Lane] then
-            local off = calcRhythmOffset()
-            local hitTime = n.Time + off
-            if now >= hitTime - 0.025 and now <= hitTime + 0.09 then
-                local isHold = (n.Duration or 0) > 0.05
-                rhythmHitLane(n.Lane, not isHold)
-                if isHold then
-                    rhythmHolding[n.Lane] = n
-                end
-                rhythmPlayedCount += 1
-                n._judged = true
-            end
-        end
+    local check = prompt:FindFirstChild("Check")
+    if not check or not check.Visible or not check.Parent then
+        ASC_IsProcessingHit = false
+        return
+    end
+
+    local line = check:FindFirstChild("Line")
+    local goal = check:FindFirstChild("Goal")
+    if not line or not goal then
+        return
+    end
+
+    local lr = line.Rotation % 360
+    local gr = goal.Rotation % 360
+    local ss = (gr + ASC_StartOffset) % 360
+    local se = (gr + ASC_EndOffset) % 360
+    local isInZone = (ss > se and (lr >= ss or lr <= se)) or (lr >= ss and lr <= se)
+
+    if not isInZone and ASC_IsProcessingHit then
+        ASC_IsProcessingHit = false
+    end
+
+    if not ASC_IsProcessingHit and isInZone then
+        ASC_IsProcessingHit = true
+        ascTriggerPerfectHit()
+        task.delay(0.02, function()
+            ASC_IsProcessingHit = false
+        end)
     end
 end))
-
-local vsChartData = nil
-if type(getgc) ~= "function" then
-    local modsFolder = e9H2t5R8:FindFirstChild("Modules")
-    if modsFolder then
-        local clMod, scMod, ssMod, rcMod
-        pcall(function()
-            clMod, scMod = safeRunGameThread(function()
-                return require(modsFolder:FindFirstChild("ChartLoader")), require(modsFolder:FindFirstChild("SongConfig"))
-            end)
-            ssMod, rcMod = safeRunGameThread(function()
-                return require(modsFolder:FindFirstChild("SettingsState")), require(modsFolder:FindFirstChild("RhythmEngineConfig"))
-            end)
-        end)
-
-        spawnLoop(function()
-            if not rhythmAutoplayEn or not clMod or not scMod or not ssMod or not rcMod then
-                task.wait(0.5)
-                return
-            end
-            pcall(function()
-                local instr = d7Q3z9X5:GetAttribute("EquippedInstrumentType")
-                local stageId = d7Q3z9X5:GetAttribute("VoteKickStageId")
-                if not (instr and stageId) then
-                    vsChartData = nil
-                    return
-                end
-                local mapFolder = w4G7s3E1:FindFirstChild("Map")
-                local st = mapFolder and mapFolder:FindFirstChild((tostring(stageId):gsub("^STAGE", "STAGE ")))
-                local ins = st and st:FindFirstChild("Instruments") and st.Instruments:FindFirstChild(instr)
-                local sa = ins and ins:FindFirstChild("SoundAnchor", true)
-                sa = sa and sa.Value
-                if not sa then
-                    vsChartData = nil
-                    return
-                end
-                for _, c in ipairs(sa:GetChildren()) do
-                    if c:IsA("Sound") and c.Playing and c.Name:sub(-#instr - 1) == "_" .. instr then
-                        if vsChartData and vsChartData.snd == c then return end
-                        local songName = c.Name:sub(1, #c.Name - #instr - 1)
-                        local notes, off, keys, aud = safeRunGameThread(function()
-                            local cfg = scMod.Songs and scMod.Songs[songName]
-                            local chart = clMod.GetChart(songName, instr)
-                            local k = ssMod.GetKeybindFirstN(rcMod.LaneCount[instr])
-                            local sOff = cfg and ((cfg.Offset or 0) + (cfg.InstrumentOffsets and cfg.InstrumentOffsets[instr] or 0)) or 0
-                            return chart, sOff, k, ssMod.GetAudioOffsetMs()
-                        end)
-                        if type(notes) == "table" and #notes > 0 and type(keys) == "table" then
-                            for idx, kv in pairs(keys) do
-                                if type(kv) == "string" and Enum.KeyCode[kv] then
-                                    keys[idx] = Enum.KeyCode[kv]
-                                end
-                            end
-                            vsChartData = {
-                                snd = c,
-                                anchor = sa,
-                                notes = notes,
-                                i = 1,
-                                off = (off or 0) + (tonumber(aud) or 0) / 1000,
-                                keys = keys,
-                                tp = -1,
-                                at = 0,
-                                done = {}
-                            }
-                        end
-                        return
-                    end
-                end
-                vsChartData = nil
-            end)
-            task.wait(0.5)
-        end)
-
-        local downKeys, keyTok, holdTill = {}, {}, {}
-        local function sendLaneKey(c, lane, isDown)
-            local kc = c and c.keys and c.keys[lane]
-            if not kc then return end
-            keyTok[lane] = (keyTok[lane] or 0) + 1
-            if downKeys[lane] and isDown then
-                pcall(function() v6K1d8F3:SendKeyEvent(false, kc, false, _0a1B2c3D) end)
-            end
-            downKeys[lane] = isDown or nil
-            pcall(function() v6K1d8F3:SendKeyEvent(isDown, kc, false, _0a1B2c3D) end)
-        end
-
-        trackConn(r5T8n2Q6.Heartbeat:Connect(function()
-            if scriptEnded then return end
-            local c = vsChartData
-            if not rhythmAutoplayEn or not (c and c.snd.Parent and c.snd.Playing) or u2P7j5B9:GetFocusedTextBox() then
-                for lane in pairs(downKeys) do
-                    if c then sendLaneKey(c, lane, false) end
-                end
-                return
-            end
-            local tp = c.snd.TimePosition
-            if tp ~= c.tp then
-                c.tp, c.at = tp, os.clock()
-            end
-            local now = (c.anchor:GetAttribute("SegmentOffset") or 0) + tp + math.min(os.clock() - c.at, 0.08) + c.off - (rhythmOffsetMs / 1000)
-
-            for lane, tEnd in pairs(holdTill) do
-                if now >= tEnd then
-                    holdTill[lane] = nil
-                    sendLaneKey(c, lane, false)
-                end
-            end
-
-            while c.i <= #c.notes and c.notes[c.i].Time < now - 0.18 do
-                c.i += 1
-            end
-
-            for j = c.i, #c.notes do
-                local n = c.notes[j]
-                if n.Time > now + 0.11 then break end
-                if not c.done[j] then
-                    local off = calcRhythmOffset()
-                    if now >= n.Time + off - 0.02 then
-                        c.done[j] = true
-                        sendLaneKey(c, n.Lane, true)
-                        rhythmPlayedCount += 1
-                        if (n.Duration or 0) > 0.05 then
-                            holdTill[n.Lane] = n.Time + n.Duration
-                        else
-                            local tk = keyTok[n.Lane]
-                            task.delay(0.028, function()
-                                if not scriptEnded and keyTok[n.Lane] == tk and vsChartData == c then
-                                    sendLaneKey(c, n.Lane, false)
-                                end
-                            end)
-                        end
-                    end
-                end
-            end
-        end))
-    end
-end
-
-t6R2j9M4(pRhythm, "Autoplay Rhythm", function(sT)
-    rhythmAutoplayEn = sT
-    if not sT then
-        for lane in pairs(rhythmHolding) do
-            rhythmReleaseLane(lane)
-        end
-        table.clear(rhythmHolding)
-    end
-end)
-
-t6R2j9M4(pRhythm, "Perfect 100%", function(sT)
-    rhythmPerfect100En = sT
-end, true)
-
-s4Y7p3F1(pRhythm, "Timing Offset Rhythm", -60, 60, 0, "ms", function(vL)
-    rhythmOffsetMs = vL
-end)
-
-local rhythmStatusLabel = Instance.new("TextLabel")
-rhythmStatusLabel.Name = "RhythmStatusLabel"
-rhythmStatusLabel.Parent = pRhythm
-rhythmStatusLabel.BackgroundColor3 = Color3.fromRGB(22, 22, 30)
-rhythmStatusLabel.BackgroundTransparency = 0.1
-rhythmStatusLabel.Size = UDim2.new(1, -8, 0, 58)
-rhythmStatusLabel.Font = Enum.Font.GothamSemibold
-rhythmStatusLabel.Text = "Status: Siap | Perfect: 100% | Hit: 0"
-rhythmStatusLabel.TextColor3 = Color3.fromRGB(0, 255, 200)
-rhythmStatusLabel.TextSize = 11
-rhythmStatusLabel.TextWrapped = true
-Instance.new("UICorner", rhythmStatusLabel).CornerRadius = UDim.new(0, 6)
-
-spawnLoop(function()
-    if m4F8e1Y6.Visible and pRhythm.Visible then
-        local modeStr = rhythmPressFn and "Engine Ready" or (vsChartData and "Chart + Audio" or "Menunggu Lagu/Engine")
-        rhythmStatusLabel.Text = string.format(
-            "Mode: %s | Perfect: %s\nAutoplay: %s | Offset: %dms | Note Hit: %d",
-            modeStr,
-            rhythmPerfect100En and "100% ON" or "OFF",
-            rhythmAutoplayEn and "ON" or "OFF",
-            rhythmOffsetMs,
-            rhythmPlayedCount
-        )
-    end
-    task.wait(0.5)
-end)
 
 local movementFrameAccum = 0
 trackConn(r5T8n2Q6.RenderStepped:Connect(function(dt)
@@ -1991,6 +1622,13 @@ trackConn(r5T8n2Q6.RenderStepped:Connect(function()
         u2P7j5B9.MouseBehavior = Enum.MouseBehavior.Default
     end
 end))
+
+t6R2j9M4(pSurv, "Auto Skill Check (Perfect)", function(sT)
+    autoSkillCheckEnabled = sT
+    if not sT then
+        ASC_IsProcessingHit = false
+    end
+end)
 
 t6R2j9M4(pSurv, "God Mode (Client Attempt)", function(sT)
     gEn = sT
