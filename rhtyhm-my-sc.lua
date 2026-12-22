@@ -65,6 +65,14 @@ local function spawnLoop(fn)
     return co
 end
 
+local function isPostEffectClass(inst)
+    return inst:IsA("BloomEffect")
+        or inst:IsA("BlurEffect")
+        or inst:IsA("SunRaysEffect")
+        or inst:IsA("DepthOfFieldEffect")
+        or inst:IsA("ColorCorrectionEffect")
+end
+
 local function fetchAssetSafe(url, fileName, fallbackId)
     local reqFn = (type(request) == "function" and request)
         or (type(http_request) == "function" and http_request)
@@ -463,7 +471,8 @@ n3F7y1V4.Parent = w7L3s6D9
 n3F7y1V4.BackgroundTransparency = 1
 n3F7y1V4.Position = UDim2.new(0, 6, 0, 8)
 n3F7y1V4.Size = UDim2.new(1, -12, 1, -80)
-n3F7y1V4.CanvasSize = UDim2.new(0, 0, 0, 330)
+n3F7y1V4.CanvasSize = UDim2.new(0, 0, 0, 0)
+n3F7y1V4.AutomaticCanvasSize = Enum.AutomaticSize.Y
 n3F7y1V4.ScrollBarThickness = 2
 
 local y6H2r8M5 = Instance.new("UIListLayout")
@@ -594,7 +603,8 @@ local function p3Z8q2K6(n0, cH)
     pG.BackgroundTransparency = 1
     pG.Position = UDim2.new(0, 165, 0, 44)
     pG.Size = UDim2.new(1, -173, 1, -50)
-    pG.CanvasSize = UDim2.new(0, 0, 0, cH or 620)
+    pG.CanvasSize = UDim2.new(0, 0, 0, 0)
+    pG.AutomaticCanvasSize = Enum.AutomaticSize.Y
     pG.ScrollBarThickness = 3
     pG.Visible = false
     local lA = Instance.new("UIListLayout")
@@ -801,6 +811,46 @@ local function toggleWithKeybindRow(pG, tT, defaultKeyCode, onToggle, onKeyChang
     return cN, setToggleState
 end
 
+local function actBtn(pG, tT, bTxt, cB)
+    local cN = Instance.new("Frame")
+    cN.Name = tT
+    cN.Parent = pG
+    cN.BackgroundColor3 = Color3.fromRGB(22, 22, 30)
+    cN.BackgroundTransparency = 0.1
+    cN.Size = UDim2.new(1, -8, 0, 36)
+    Instance.new("UICorner", cN).CornerRadius = UDim.new(0, 6)
+
+    local lB = Instance.new("TextLabel")
+    lB.Parent = cN
+    lB.BackgroundTransparency = 1
+    lB.Position = UDim2.new(0, 10, 0, 0)
+    lB.Size = UDim2.new(1, -104, 1, 0)
+    lB.Font = Enum.Font.GothamSemibold
+    lB.Text = tT
+    lB.TextColor3 = Color3.fromRGB(230, 230, 240)
+    lB.TextSize = 11
+    lB.TextXAlignment = Enum.TextXAlignment.Left
+    lB.TextTruncate = Enum.TextTruncate.AtEnd
+
+    local bN = Instance.new("TextButton")
+    bN.Parent = cN
+    bN.BackgroundColor3 = Color3.fromRGB(65, 35, 130)
+    bN.Position = UDim2.new(1, -92, 0.5, -11)
+    bN.Size = UDim2.new(0, 82, 0, 22)
+    bN.Font = Enum.Font.GothamBold
+    bN.Text = bTxt
+    bN.TextColor3 = Color3.fromRGB(0, 255, 200)
+    bN.TextSize = 11
+    Instance.new("UICorner", bN).CornerRadius = UDim.new(0, 4)
+
+    bN.MouseButton1Click:Connect(function()
+        if type(cB) == "function" then
+            pcall(cB)
+        end
+    end)
+    return cN
+end
+
 local function s4Y7p3F1(pG, tT, mN, mX, dV, sX, oC)
     local cN = Instance.new("Frame")
     cN.Name = tT
@@ -873,6 +923,81 @@ local function s4Y7p3F1(pG, tT, mN, mX, dV, sX, oC)
         end
     end))
     return cN, sV
+end
+
+local k2H6v9L4 = {
+    { name = "Cyan", color = Color3.fromRGB(50, 255, 255) },
+    { name = "Merah", color = Color3.fromRGB(255, 55, 55) },
+    { name = "Kuning", color = Color3.fromRGB(255, 230, 40) },
+    { name = "Orange", color = Color3.fromRGB(255, 130, 0) },
+    { name = "Ungu", color = Color3.fromRGB(175, 75, 255) },
+    { name = "Hijau", color = Color3.fromRGB(70, 255, 120) },
+    { name = "Pink", color = Color3.fromRGB(255, 95, 190) },
+    { name = "Putih", color = Color3.fromRGB(245, 245, 255) }
+}
+
+local function c5W1b7Q8(pG, tT, iC, oS)
+    local cN = Instance.new("Frame")
+    cN.Name = tT
+    cN.Parent = pG
+    cN.BackgroundColor3 = Color3.fromRGB(22, 22, 30)
+    cN.BackgroundTransparency = 0.1
+    cN.Size = UDim2.new(1, -8, 0, 56)
+    Instance.new("UICorner", cN).CornerRadius = UDim.new(0, 6)
+
+    local lB = Instance.new("TextLabel")
+    lB.Parent = cN
+    lB.BackgroundTransparency = 1
+    lB.Position = UDim2.new(0, 10, 0, 4)
+    lB.Size = UDim2.new(1, -20, 0, 16)
+    lB.Font = Enum.Font.GothamSemibold
+    lB.Text = tT
+    lB.TextColor3 = iC
+    lB.TextSize = 11
+    lB.TextXAlignment = Enum.TextXAlignment.Left
+
+    local sR = Instance.new("Frame")
+    sR.Parent = cN
+    sR.BackgroundTransparency = 1
+    sR.Position = UDim2.new(0, 10, 0, 24)
+    sR.Size = UDim2.new(1, -20, 0, 24)
+
+    local lL = Instance.new("UIListLayout")
+    lL.Parent = sR
+    lL.FillDirection = Enum.FillDirection.Horizontal
+    lL.SortOrder = Enum.SortOrder.LayoutOrder
+    lL.Padding = UDim.new(0, 6)
+
+    local bList = {}
+    local function aC(cC)
+        lB.TextColor3 = cC
+        for _, it in ipairs(bList) do
+            it.stroke.Thickness = (it.preset.color == cC) and 2 or 0
+        end
+    end
+
+    for _, pr in ipairs(k2H6v9L4) do
+        local sB = Instance.new("TextButton")
+        sB.Parent = sR
+        sB.BackgroundColor3 = pr.color
+        sB.Size = UDim2.new(0, 24, 0, 24)
+        sB.Font = Enum.Font.GothamBold
+        sB.Text = ""
+        sB.AutoButtonColor = true
+        Instance.new("UICorner", sB).CornerRadius = UDim.new(1, 0)
+        local sT = Instance.new("UIStroke")
+        sT.Color = Color3.fromRGB(255, 255, 255)
+        sT.Thickness = (pr.color == iC) and 2 or 0
+        sT.Parent = sB
+        table.insert(bList, { btn = sB, stroke = sT, preset = pr })
+        sB.MouseButton1Click:Connect(function()
+            aC(pr.color)
+            if type(oS) == "function" then
+                pcall(oS, pr.color, pr.name)
+            end
+        end)
+    end
+    return cN, aC
 end
 
 local function i8N4r2Z6(pG, tT, vT)
@@ -1262,7 +1387,7 @@ local function gVec(hM, cM)
     return Vector3.zero
 end
 
------------------------------------------------------------------ AUTO SKILL CHECK (PERFECT HIT)
+----------------------------------------------------------------- AUTO SKILL CHECK (PERFECT HIT - SURVIVOR)
 local autoSkillCheckEn = false
 local skillCheckPerfect100En = true
 local scTouchId = 8822
@@ -1370,6 +1495,31 @@ t6R2j9M4(pSurv, "Skill Check Perfect 100%", function(sT)
     skillCheckPerfect100En = sT
 end, true)
 
+local scStatusLabel = Instance.new("TextLabel")
+scStatusLabel.Name = "SkillCheckStatusLabel"
+scStatusLabel.Parent = pSurv
+scStatusLabel.BackgroundColor3 = Color3.fromRGB(22, 22, 30)
+scStatusLabel.BackgroundTransparency = 0.1
+scStatusLabel.Size = UDim2.new(1, -8, 0, 34)
+scStatusLabel.Font = Enum.Font.GothamSemibold
+scStatusLabel.Text = "Auto Skill Check: OFF | Perfect 100%: ON | Hit: 0"
+scStatusLabel.TextColor3 = Color3.fromRGB(0, 255, 200)
+scStatusLabel.TextSize = 11
+scStatusLabel.TextWrapped = true
+Instance.new("UICorner", scStatusLabel).CornerRadius = UDim.new(0, 6)
+
+spawnLoop(function()
+    if m4F8e1Y6.Visible and pSurv.Visible then
+        scStatusLabel.Text = string.format(
+            "Auto Skill Check: %s | Perfect 100%%: %s | Hit: %d",
+            autoSkillCheckEn and "ON" or "OFF",
+            skillCheckPerfect100En and "ON" or "OFF",
+            scHitCount
+        )
+    end
+    task.wait(0.4)
+end)
+
 local kSpdEn = false
 local kWalkSpd = 24
 local kHitEn = false
@@ -1379,6 +1529,13 @@ local kNearHl = nil
 local kAutoLockSurvi = false
 local kAutoLockKey = Enum.KeyCode.Q
 local gEn = false
+local sWS = 16
+local sJP = 50
+local sJH = 7.2
+local aSK = false
+local aGR = false
+local aPR = false
+local pRad = 15
 
 local function iKill(pL, cH)
     if pL.Team and pL.Team.Name:lower():find("killer") then return true end
