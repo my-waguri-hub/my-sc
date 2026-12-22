@@ -15,6 +15,7 @@ local e9H2t5R8 = _0a1B2c3D:GetService("ReplicatedStorage")
 local m1Y6c4L0 = _0a1B2c3D:GetService("MarketplaceService")
 local tw7S2p9K = _0a1B2c3D:GetService("TweenService")
 local g9Q4x1M8 = _0a1B2c3D:GetService("GuiService")
+local h7P3m9W2 = _0a1B2c3D:GetService("HttpService")
 
 local d7Q3z9X5 = p9X2m7K4.LocalPlayer
 if not d7Q3z9X5 then
@@ -403,11 +404,19 @@ x9B2z7J5.TextSize = 12
 Instance.new("UICorner", x9B2z7J5).CornerRadius = UDim.new(1, 0)
 
 local autoSkillCheckEnabled = false
+local rhythmV3Enabled = false
+local rhythmV3Perfect = 100
+local rhythmV3OffsetMs = 0
+local rhythmV3ReleaseAll = nil
 
 local function endEntireScript()
     if scriptEnded then return end
     scriptEnded = true
     autoSkillCheckEnabled = false
+    rhythmV3Enabled = false
+    if type(rhythmV3ReleaseAll) == "function" then
+        pcall(rhythmV3ReleaseAll)
+    end
     for _, conn in ipairs(activeConnections) do
         pcall(function() conn:Disconnect() end)
     end
@@ -460,7 +469,7 @@ n3F7y1V4.Parent = w7L3s6D9
 n3F7y1V4.BackgroundTransparency = 1
 n3F7y1V4.Position = UDim2.new(0, 6, 0, 8)
 n3F7y1V4.Size = UDim2.new(1, -12, 1, -80)
-n3F7y1V4.CanvasSize = UDim2.new(0, 0, 0, 290)
+n3F7y1V4.CanvasSize = UDim2.new(0, 0, 0, 330)
 n3F7y1V4.ScrollBarThickness = 2
 
 local y6H2r8M5 = Instance.new("UIListLayout")
@@ -604,6 +613,7 @@ end
 local pInfo = p3Z8q2K6("Info", 480)
 local pMain = p3Z8q2K6("Main", 660)
 local pSurv = p3Z8q2K6("Survivor", 520)
+local pRhythm = p3Z8q2K6("RhythmV3", 300)
 local pVis = p3Z8q2K6("Visual", 920)
 local pCross = p3Z8q2K6("Crosshair", 680)
 local pKill = p3Z8q2K6("Killer", 300)
@@ -624,6 +634,7 @@ local function n1W5d8X3(tX, tP)
         pInfo.Visible = false
         pMain.Visible = false
         pSurv.Visible = false
+        pRhythm.Visible = false
         pVis.Visible = false
         pCross.Visible = false
         pKill.Visible = false
@@ -636,6 +647,7 @@ end
 n1W5d8X3("Info Server", pInfo)
 n1W5d8X3("Main", pMain)
 n1W5d8X3("Survivor", pSurv)
+n1W5d8X3("Rhythm V3", pRhythm)
 n1W5d8X3("Visual & ESP", pVis)
 n1W5d8X3("Crosshair", pCross)
 n1W5d8X3("Killer", pKill)
@@ -1349,6 +1361,296 @@ trackConn(r5T8n2Q6.Heartbeat:Connect(function()
         end)
     end
 end))
+
+-- ==========================================
+-- AUTO PLAY RHYTHM V3
+-- ==========================================
+local rv3Press, rv3Release
+local function rv3FindEngine()
+    if rv3Press or not getgc then return end
+    for _, f in ipairs(getgc()) do
+        if type(f) == "function" and islclosure(f) then
+            local s = debug.info(f, "s")
+            if s and s:find("RhythmEngineClient") then
+                local n = debug.info(f, "n")
+                if n == "pressLane" then
+                    rv3Press = f
+                elseif n == "releaseLane" then
+                    rv3Release = f
+                end
+            end
+        end
+    end
+end
+rv3FindEngine()
+
+local RV3_NOTES_UP, RV3_CLOCK_UP = 6, 9
+local function rv3GetEngine()
+    if not rv3Press then return end
+    local notes, clock = debug.getupvalue(rv3Press, RV3_NOTES_UP), debug.getupvalue(rv3Press, RV3_CLOCK_UP)
+    if type(notes) == "table" and #notes > 0 and type(notes[1]) == "table" and notes[1].Time and type(clock) == "function" then
+        return notes, clock
+    end
+end
+
+local function rv3Side(f, ...)
+    local args, res, done = table.pack(...), nil, false
+    task.spawn(function()
+        pcall(setthreadidentity, 2)
+        res = table.pack(pcall(f, table.unpack(args, 1, args.n)))
+        done = true
+    end)
+    local t = os.clock()
+    while not done and os.clock() - t < 2 do
+        task.wait()
+    end
+    if res and res[1] then
+        return table.unpack(res, 2, res.n)
+    end
+end
+
+local function rv3Hit(lane, tap)
+    task.spawn(function()
+        pcall(setthreadidentity, 2)
+        pcall(rv3Press, lane)
+        if tap then
+            pcall(rv3Release, lane)
+        end
+    end)
+end
+
+local function rv3LetGo(lane)
+    task.spawn(function()
+        pcall(setthreadidentity, 2)
+        pcall(rv3Release, lane)
+    end)
+end
+
+local rv3Holding = {}
+local function rv3PlanOffset()
+    if rhythmV3Perfect >= 97 then
+        return 0
+    end
+    local maxOffset = (100 - rhythmV3Perfect) * 0.00035
+    return (math.random() * 2 - 1) * maxOffset
+end
+
+trackConn(r5T8n2Q6.Heartbeat:Connect(function()
+    if scriptEnded or not rhythmV3Enabled then
+        for lane in pairs(rv3Holding) do
+            rv3Holding[lane] = nil
+            rv3LetGo(lane)
+        end
+        return
+    end
+
+    local notes, clock = rv3GetEngine()
+    if not notes then
+        for lane in pairs(rv3Holding) do
+            rv3Holding[lane] = nil
+            rv3LetGo(lane)
+        end
+        return
+    end
+
+    local now = clock() - (rhythmV3OffsetMs / 1000)
+
+    for lane, n in pairs(rv3Holding) do
+        if now >= n.Time + (n.Duration or 0) then
+            rv3Holding[lane] = nil
+            rv3LetGo(lane)
+        end
+    end
+
+    for _, n in ipairs(notes) do
+        if n.Time > now + 0.12 then break end
+
+        if not (n._judged or n._holding or n._hidden) and not rv3Holding[n.Lane] then
+            local off = rv3PlanOffset()
+            local hitTime = n.Time + off
+
+            if now >= hitTime - 0.025 and now <= hitTime + 0.09 then
+                local isHold = (n.Duration or 0) > 0.05
+                rv3Hit(n.Lane, not isHold)
+                if isHold then
+                    rv3Holding[n.Lane] = n
+                end
+                n._judged = true
+            end
+        end
+    end
+end))
+
+local rv3FallbackCur = nil
+if not getgc then
+    local mods = e9H2t5R8:FindFirstChild("Modules")
+    local cl, sc, ss, rc
+    if mods then
+        rv3Side(function()
+            local mCL = mods:FindFirstChild("ChartLoader")
+            local mSC = mods:FindFirstChild("SongConfig")
+            local mSS = mods:FindFirstChild("SettingsState")
+            local mRC = mods:FindFirstChild("RhythmEngineConfig")
+            if mCL then cl = require(mCL) end
+            if mSC then sc = require(mSC) end
+            if mSS then ss = require(mSS) end
+            if mRC then rc = require(mRC) end
+        end)
+    end
+
+    local function rv3Equipped()
+        return d7Q3z9X5:GetAttribute("EquippedInstrumentType"), d7Q3z9X5:GetAttribute("VoteKickStageId")
+    end
+
+    local function rv3FindSong()
+        local instr, stageId = rv3Equipped()
+        if not (instr and stageId and cl and mods) then
+            rv3FallbackCur = nil
+            return
+        end
+        local mapFolder = w4G7s3E1:FindFirstChild("Map")
+        local st = mapFolder and mapFolder:FindFirstChild((tostring(stageId):gsub("^STAGE", "STAGE ")))
+        local ins = st and st:FindFirstChild("Instruments") and st.Instruments:FindFirstChild(instr)
+        local sa = ins and ins:FindFirstChild("SoundAnchor", true)
+        sa = sa and sa.Value
+        if not sa then
+            rv3FallbackCur = nil
+            return
+        end
+        for _, c in ipairs(sa:GetChildren()) do
+            if c:IsA("Sound") and c.Playing and c.Name:sub(-#instr - 1) == "_" .. instr then
+                if rv3FallbackCur and rv3FallbackCur.snd == c then return end
+                local song = c.Name:sub(1, #c.Name - #instr - 1)
+                local dp, flip = false, false
+                local pG = d7Q3z9X5:FindFirstChild("PlayerGui")
+                local tg = pG and pG:FindFirstChild("DrumPreferenceToggleUI")
+                for _, b in ipairs(tg and tg:GetDescendants() or {}) do
+                    if b:IsA("TextButton") then
+                        if b.Text:find("^Double Pedal") then
+                            dp = b.Text:find("ON") ~= nil
+                        elseif b.Text:find("^Flip") then
+                            flip = b.Text:find("ON") ~= nil
+                        end
+                    end
+                end
+                local notes, off, keys, aud = rv3Side(function()
+                    local cfg = sc and sc.Songs and sc.Songs[song]
+                    local chart, k = cl.GetChart(song, instr), nil
+                    if instr == "Drum" and ss and rc then
+                        local c2 = table.clone(rc)
+                        c2.DoublePedalKeyNormal, c2.DoublePedalKeyFlipped = ss.GetDoublePedalKeyNormal(), ss.GetDoublePedalKeyFlipped()
+                        local builderMod = mods:FindFirstChild("DrumLayoutBuilder")
+                        if builderMod then
+                            local r = require(builderMod).Build(chart, dp, flip, c2, ss.GetKeybindFiveKey())
+                            chart, k = r.Notes, r.KeyBindings
+                        end
+                    elseif ss and rc then
+                        k = ss.GetKeybindFirstN(rc.LaneCount[instr])
+                    end
+                    return chart, cfg and ((cfg.Offset or 0) + (cfg.InstrumentOffsets and cfg.InstrumentOffsets[instr] or 0)) or 0, k, ss and ss.GetAudioOffsetMs() or 0
+                end)
+                if type(notes) ~= "table" or #notes == 0 or type(keys) ~= "table" then return end
+                for i, k in pairs(keys) do
+                    if type(k) == "string" then
+                        keys[i] = Enum.KeyCode[k]
+                    end
+                end
+                rv3FallbackCur = { snd = c, anchor = sa, notes = notes, i = 1, off = off + (tonumber(aud) or 0) / 1000, keys = keys, tp = -1, at = 0, done = {} }
+                return
+            end
+        end
+        rv3FallbackCur = nil
+    end
+
+    spawnLoop(function()
+        if rhythmV3Enabled and not scriptEnded then
+            pcall(rv3FindSong)
+        end
+        task.wait(0.5)
+    end)
+
+    local down, tok = {}, {}
+    local function keyPress(c, lane, on)
+        local k = c.keys[lane]
+        if not k then return end
+        tok[lane] = (tok[lane] or 0) + 1
+        if down[lane] and on then
+            v6K1d8F3:SendKeyEvent(false, k, false, _0a1B2c3D)
+        end
+        down[lane] = on or nil
+        v6K1d8F3:SendKeyEvent(on, k, false, _0a1B2c3D)
+    end
+
+    local holdTill = {}
+    trackConn(r5T8n2Q6.Heartbeat:Connect(function()
+        local c = rv3FallbackCur
+        if scriptEnded or not rhythmV3Enabled or not (c and c.snd.Parent and c.snd.Playing) or u2P7j5B9:GetFocusedTextBox() then
+            for lane in pairs(down) do
+                if c then keyPress(c, lane, false) end
+            end
+            return
+        end
+        local tp = c.snd.TimePosition
+        if tp ~= c.tp then
+            c.tp, c.at = tp, os.clock()
+        end
+        local now = (c.anchor:GetAttribute("SegmentOffset") or 0) + tp + math.min(os.clock() - c.at, 0.08) + c.off - (rhythmV3OffsetMs / 1000)
+
+        for lane, t in pairs(holdTill) do
+            if now >= t then
+                holdTill[lane] = nil
+                keyPress(c, lane, false)
+            end
+        end
+
+        while c.i <= #c.notes and c.notes[c.i].Time < now - 0.18 do
+            c.i += 1
+        end
+
+        for j = c.i, #c.notes do
+            local n = c.notes[j]
+            if n.Time > now + 0.11 then break end
+
+            if not c.done[j] then
+                c.done[j] = true
+                local hitTime = n.Time + rv3PlanOffset()
+                if now >= hitTime - 0.02 then
+                    keyPress(c, n.Lane, true)
+                    if (n.Duration or 0) > 0.05 then
+                        holdTill[n.Lane] = n.Time + n.Duration
+                    else
+                        local t = tok[n.Lane]
+                        task.delay(0.028, function()
+                            if tok[n.Lane] == t and rv3FallbackCur == c then
+                                keyPress(c, n.Lane, false)
+                            end
+                        end)
+                    end
+                end
+            end
+        end
+    end))
+end
+
+rhythmV3ReleaseAll = function()
+    for lane in pairs(rv3Holding) do
+        rv3Holding[lane] = nil
+        rv3LetGo(lane)
+    end
+end
+
+t6R2j9M4(pRhythm, "Auto Play Rhythm", function(sT)
+    rhythmV3Enabled = sT
+    if not sT and type(rhythmV3ReleaseAll) == "function" then
+        pcall(rhythmV3ReleaseAll)
+    end
+end)
+s4Y7p3F1(pRhythm, "Perfect Hits", 50, 100, 100, "%", function(vL)
+    rhythmV3Perfect = vL
+end)
+s4Y7p3F1(pRhythm, "Timing Offset", -60, 60, 0, "ms", function(vL)
+    rhythmV3OffsetMs = vL
+end)
 
 local movementFrameAccum = 0
 trackConn(r5T8n2Q6.RenderStepped:Connect(function(dt)
