@@ -13,7 +13,7 @@ local w4G7s3E1 = _0a1B2c3D:GetService("Workspace")
 local e9H2t5R8 = _0a1B2c3D:GetService("ReplicatedStorage")
 local m1Y6c4L0 = _0a1B2c3D:GetService("MarketplaceService")
 local tw7S2p9K = _0a1B2c3D:GetService("TweenService")
-local hsSvc = _0a1B2c3D:GetService("HttpService")
+local g9S4v1B2 = _0a1B2c3D:GetService("GuiService")
 local tcsSvc = nil
 pcall(function()
     tcsSvc = _0a1B2c3D:GetService("TextChatService")
@@ -63,14 +63,6 @@ local function spawnLoop(fn)
     end)
     table.insert(activeLoops, co)
     return co
-end
-
-local function isPostEffectClass(inst)
-    return inst:IsA("BloomEffect")
-        or inst:IsA("BlurEffect")
-        or inst:IsA("SunRaysEffect")
-        or inst:IsA("DepthOfFieldEffect")
-        or inst:IsA("ColorCorrectionEffect")
 end
 
 local function fetchAssetSafe(url, fileName, fallbackId)
@@ -1269,6 +1261,114 @@ local function gVec(hM, cM)
     if kV.Magnitude > 0 then return kV.Unit end
     return Vector3.zero
 end
+
+----------------------------------------------------------------- AUTO SKILL CHECK (PERFECT HIT)
+local autoSkillCheckEn = false
+local skillCheckPerfect100En = true
+local scTouchId = 8822
+local scActionPath = "Survivor-mob.Controls.action.check"
+local scIsProcessingHit = false
+local scHitCount = 0
+
+local function getSkillCheckActionTarget()
+    local pg = d7Q3z9X5:FindFirstChild("PlayerGui")
+    if not pg then return nil end
+    local cur = pg
+    for seg in string.gmatch(scActionPath, "[^%.]+") do
+        cur = cur and cur:FindFirstChild(seg)
+    end
+    return cur
+end
+
+local function triggerSkillCheckHit()
+    local b = getSkillCheckActionTarget()
+    if b and b:IsA("GuiObject") then
+        local p, s, i = b.AbsolutePosition, b.AbsoluteSize, g9S4v1B2:GetGuiInset()
+        local cx, cy = p.X + (s.X / 2) + i.X, p.Y + (s.Y / 2) + i.Y
+        pcall(function()
+            v6K1d8F3:SendTouchEvent(scTouchId, 0, cx, cy)
+            task.wait(0.002)
+            v6K1d8F3:SendTouchEvent(scTouchId, 2, cx, cy)
+        end)
+    else
+        pcall(function()
+            v6K1d8F3:SendKeyEvent(true, Enum.KeyCode.Space, false, _0a1B2c3D)
+            task.wait(0.002)
+            v6K1d8F3:SendKeyEvent(false, Enum.KeyCode.Space, false, _0a1B2c3D)
+        end)
+    end
+end
+
+local function isSurvivorTeam()
+    local team = d7Q3z9X5.Team
+    local teamName = team and team.Name:lower() or ""
+    if teamName:find("killer") or teamName:find("spectator") or teamName:find("lobby") then
+        return false
+    end
+    return true
+end
+
+trackConn(r5T8n2Q6.Heartbeat:Connect(function()
+    if scriptEnded or not autoSkillCheckEn then
+        scIsProcessingHit = false
+        return
+    end
+    if not isSurvivorTeam() then
+        scIsProcessingHit = false
+        return
+    end
+
+    local pg = d7Q3z9X5:FindFirstChild("PlayerGui")
+    local prompt = pg and pg:FindFirstChild("SkillCheckPromptGui")
+    if not prompt then
+        scIsProcessingHit = false
+        return
+    end
+
+    local check = prompt:FindFirstChild("Check")
+    if not check or not check.Visible or not check.Parent then
+        scIsProcessingHit = false
+        return
+    end
+
+    local line = check:FindFirstChild("Line")
+    local goal = check:FindFirstChild("Goal")
+    if not (line and goal) then return end
+
+    local lr = (line.Rotation or 0) % 360
+    local gr = (goal.Rotation or 0) % 360
+
+    local startOffset = skillCheckPerfect100En and 102 or 96
+    local endOffset = skillCheckPerfect100En and 116 or 122
+
+    local ss = (gr + startOffset) % 360
+    local se = (gr + endOffset) % 360
+    local isInZone = (ss > se and (lr >= ss or lr <= se)) or (lr >= ss and lr <= se)
+
+    if not isInZone and scIsProcessingHit then
+        scIsProcessingHit = false
+    end
+
+    if not scIsProcessingHit and isInZone then
+        scIsProcessingHit = true
+        scHitCount += 1
+        triggerSkillCheckHit()
+        task.delay(0.02, function()
+            scIsProcessingHit = false
+        end)
+    end
+end))
+
+t6R2j9M4(pSurv, "Auto Skill Check (Perfect)", function(sT)
+    autoSkillCheckEn = sT
+    if not sT then
+        scIsProcessingHit = false
+    end
+end)
+
+t6R2j9M4(pSurv, "Skill Check Perfect 100%", function(sT)
+    skillCheckPerfect100En = sT
+end, true)
 
 local kSpdEn = false
 local kWalkSpd = 24
