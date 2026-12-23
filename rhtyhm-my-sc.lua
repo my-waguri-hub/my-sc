@@ -756,7 +756,7 @@ spawnLoop(function()
     task.wait(1.2)
 end)
 
------------------------------------------------------------------ RHYTHM AUTOPLAY + KOTAK EFEK (IDLE / AKTIF / FADE)
+----------------------------------------------------------------- RHYTHM AUTOPLAY + CUSTOM EFFECT + POSISI/UKURAN/BENTUK
 local rhythmAutoplayEn = false
 local rhythmPerfect100En = true
 local rhythmOffsetMs = 0
@@ -766,12 +766,20 @@ local rhythmNotesUpIdx, rhythmClockUpIdx = 6, 9
 
 -- Pilihan efek: "off" | "pelangi" | "glass" | "petir"
 local rhythmEffectStyle = "pelangi"
+-- Bentuk kotak: "rounded" | "sharp" | "pill"
+local rhythmBoxShape = "rounded"
+
+-- Offset kustom posisi & ukuran (0 = default pas di tengah huruf)
+local fxOffsetY = 0       -- negatif = ke atas, positif = ke bawah (px)
+local fxExtraWidth = 0    -- tambah/kurang lebar kotak (px)
+local fxExtraHeight = 0   -- tambah/kurang panjang/tinggi kotak (px)
+
 local lanePressState = {}
 local laneBoxNodes = {}
 local activeParticles = {}
 local lastParticleSpawn = {}
 local lastActiveActivityClock = 0
-local sessionFadeAlpha = 0 -- 0 = terlihat penuh, 1 = memudar hilang saat break / tombol hilang
+local sessionFadeAlpha = 0
 
 local LANE_KEYS = {
     { key = Enum.KeyCode.A, label = "A", idleColor = Color3.fromRGB(95, 225, 130) },
@@ -857,19 +865,37 @@ local function getActiveWaveColor(styleId, laneIdx, tClock, salt)
     end
 end
 
--- Posisi kotak diperlebar & dinaikkan agar pas di atas tombol huruf A, S, J, K, L
+local function getCornerRadiusByShape(boxH)
+    if rhythmBoxShape == "sharp" then
+        return UDim.new(0, 0)
+    elseif rhythmBoxShape == "pill" then
+        return UDim.new(0.5, 0)
+    end
+    return UDim.new(0, math.clamp(math.floor(boxH * 0.16), 4, 10))
+end
+
+-- Default berada di tengah huruf A, S, J, K, L, lalu ditambah fxOffsetY / fxExtraWidth / fxExtraHeight
 local function computeKeyBoxRect(laneIdx)
     local cam = w4G7s3E1.CurrentCamera
     local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
     local count = #LANE_KEYS
-    local boxW = math.clamp(vp.X * 0.056, 56, 82)
-    local boxH = math.clamp(vp.Y * 0.082, 46, 62)
-    local gap = math.clamp(vp.X * 0.011, 8, 16)
-    local totalW = (count * boxW) + ((count - 1) * gap)
-    local startX = (vp.X * 0.5) - (totalW * 0.5)
-    local posY = vp.Y - boxH - math.clamp(vp.Y * 0.128, 76, 108)
+    local baseW = math.clamp(vp.X * 0.048, 46, 68)
+    local baseH = math.clamp(vp.Y * 0.072, 42, 56)
+    local baseGap = math.clamp(vp.X * 0.010, 8, 14)
+
+    local w = math.clamp(baseW + fxExtraWidth, 24, 160)
+    local h = math.clamp(baseH + fxExtraHeight, 24, 160)
+
+    local centerX = vp.X * 0.5
+    local centerY = vp.Y - (baseH * 0.5) - math.clamp(vp.Y * 0.115, 68, 96)
+
     local clampedIdx = math.clamp(laneIdx, 1, count)
-    return startX + ((clampedIdx - 1) * (boxW + gap)), posY, boxW, boxH
+    local relIdx = clampedIdx - ((count + 1) * 0.5)
+    local stepX = baseW + baseGap
+    local x = centerX + (relIdx * stepX) - (w * 0.5)
+    local y = centerY - (h * 0.5) + fxOffsetY
+
+    return x, y, w, h
 end
 
 local function getOrCreateKeyBox(laneIdx)
@@ -884,7 +910,9 @@ local function getOrCreateKeyBox(laneIdx)
     box.Visible = false
     box.ZIndex = 52
     box.Active = false
-    Instance.new("UICorner", box).CornerRadius = UDim.new(0, 8)
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 8)
+    corner.Parent = box
 
     local grad = Instance.new("UIGradient")
     grad.Name = "BoxGrad"
@@ -929,6 +957,7 @@ local function getOrCreateKeyBox(laneIdx)
 
     local node = {
         box = box,
+        corner = corner,
         grad = grad,
         stroke = stroke,
         waveBar = waveBar,
@@ -1102,7 +1131,7 @@ local function calcRhythmOffset()
     return (math.random() * 2 - 1) * 0.0015
 end
 
--- Cek apakah sedang ada bagian break / tidak ada chart / tombol tidak aktif
+-- Autoplay tetap berjalan penuh; fade hanya aktif jika sedang tidak ada catatan/hold dalam waktu lama
 local function isRhythmBreakOrInactive(nowClock)
     if not rhythmAutoplayEn then
         return true
@@ -1111,26 +1140,21 @@ local function isRhythmBreakOrInactive(nowClock)
     if notes and type(clock) == "function" then
         local okClock, rawNow = pcall(clock)
         if okClock and type(rawNow) == "number" then
-            local hasUpcomingOrHold = false
-            for lane in pairs(rhythmHolding) do
-                hasUpcomingOrHold = true
-                break
+            for _ in pairs(rhythmHolding) do
+                return false
             end
-            if not hasUpcomingOrHold then
-                for _, n in ipairs(notes) do
-                    if not n._judged and math.abs((n.Time or 0) - rawNow) <= 3.5 then
-                        hasUpcomingOrHold = true
-                        break
-                    end
+            for _, n in ipairs(notes) do
+                if not n._judged and math.abs((n.Time or 0) - rawNow) <= 4.0 then
+                    return false
                 end
             end
-            if not hasUpcomingOrHold and (nowClock - lastActiveActivityClock > 1.8) then
+            if nowClock - lastActiveActivityClock > 2.2 then
                 return true
             end
             return false
         end
     end
-    if nowClock - lastActiveActivityClock > 2.2 then
+    if nowClock - lastActiveActivityClock > 2.5 then
         return true
     end
     return false
@@ -1319,7 +1343,6 @@ if type(getgc) ~= "function" then
     end
 end
 
--- Tangkap input manual pada huruf A, S, J, K, L
 trackConn(u2P7j5B9.InputBegan:Connect(function(inputObj, gP)
     if scriptEnded or gP or rhythmEffectStyle == "off" then return end
     if inputObj.UserInputType == Enum.UserInputType.Keyboard then
@@ -1374,7 +1397,6 @@ trackConn(r5T8n2Q6.RenderStepped:Connect(function(dt)
         end
     end
 
-    -- Gelombang hanya bergerak saat ada tombol ditekan/ditahan dan sesi tidak sedang memudar
     if anyPressedNow and sessionFadeAlpha < 0.9 then
         wavePhase = (wavePhase + dtSafe * ((rhythmEffectStyle == "petir") and 4.2 or 2.4)) % 1
     end
@@ -1393,10 +1415,10 @@ trackConn(r5T8n2Q6.RenderStepped:Connect(function(dt)
             local x, y, w, h = computeKeyBoxRect(laneIdx)
             node.box.Position = UDim2.fromOffset(x, y)
             node.box.Size = UDim2.fromOffset(w, h)
+            node.corner.CornerRadius = getCornerRadiusByShape(h)
             node.box.Visible = true
 
             if isPressed then
-                -- Mode AKTIF (ditekan / ditahan): bergelombang & menyala penuh
                 local waveSin = math.sin(nowClock * ((rhythmEffectStyle == "petir") and 22 or 12) + laneIdx)
                 local wCol = getActiveWaveColor(rhythmEffectStyle, laneIdx, nowClock, 0)
                 node.box.BackgroundColor3 = (rhythmEffectStyle == "glass") and Color3.fromRGB(220, 242, 255) or Color3.fromRGB(255, 255, 255)
@@ -1431,7 +1453,6 @@ trackConn(r5T8n2Q6.RenderStepped:Connect(function(dt)
                     end
                 end
             else
-                -- Mode IDLE (tidak ditekan / tidak ditahan): diam / statis tanpa kedip
                 node.grad.Enabled = false
                 node.waveBar.Visible = false
 
@@ -1450,7 +1471,6 @@ trackConn(r5T8n2Q6.RenderStepped:Connect(function(dt)
                     node.stroke.Transparency = math.clamp(0.42 + (sessionFadeAlpha * 0.58), 0.42, 1)
                     node.letterLbl.TextColor3 = Color3.fromRGB(125, 230, 255)
                 else
-                    -- Pelangi idle: warna tetap / diam per tuts
                     node.box.BackgroundColor3 = item.idleColor
                     node.box.BackgroundTransparency = math.clamp(0.70 + (sessionFadeAlpha * 0.30), 0.70, 1)
                     node.stroke.Color = item.idleColor
@@ -1580,6 +1600,191 @@ for _, opt in ipairs(effectOptions) do
 end
 applyEffectStyleChoice(rhythmEffectStyle)
 
+-- Kontrol Geser Atas/Bawah, Lebar, Panjang (+1 / -1), Bentuk Kotak & Tombol Default
+local layoutCustomCard = Instance.new("Frame")
+layoutCustomCard.Name = "CustomLayoutAdjuster"
+layoutCustomCard.Parent = pRhythm
+layoutCustomCard.BackgroundColor3 = Color3.fromRGB(22, 22, 30)
+layoutCustomCard.BackgroundTransparency = 0.1
+layoutCustomCard.Size = UDim2.new(1, -8, 0, 152)
+Instance.new("UICorner", layoutCustomCard).CornerRadius = UDim.new(0, 6)
+
+local layoutHdrRow = Instance.new("Frame")
+layoutHdrRow.Parent = layoutCustomCard
+layoutHdrRow.BackgroundTransparency = 1
+layoutHdrRow.Position = UDim2.new(0, 10, 0, 5)
+layoutHdrRow.Size = UDim2.new(1, -20, 0, 22)
+
+local layoutHdrLbl = Instance.new("TextLabel")
+layoutHdrLbl.Parent = layoutHdrRow
+layoutHdrLbl.BackgroundTransparency = 1
+layoutHdrLbl.Size = UDim2.new(1, -76, 1, 0)
+layoutHdrLbl.Font = Enum.Font.GothamSemibold
+layoutHdrLbl.Text = "Atur Posisi, Lebar, Panjang & Bentuk"
+layoutHdrLbl.TextColor3 = Color3.fromRGB(235, 235, 245)
+layoutHdrLbl.TextSize = 11
+layoutHdrLbl.TextXAlignment = Enum.TextXAlignment.Left
+layoutHdrLbl.TextTruncate = Enum.TextTruncate.AtEnd
+
+local resetDefaultBtn = Instance.new("TextButton")
+resetDefaultBtn.Name = "ResetDefaultLayoutBtn"
+resetDefaultBtn.Parent = layoutHdrRow
+resetDefaultBtn.AnchorPoint = Vector2.new(1, 0.5)
+resetDefaultBtn.Position = UDim2.new(1, 0, 0.5, 0)
+resetDefaultBtn.Size = UDim2.new(0, 70, 0, 20)
+resetDefaultBtn.BackgroundColor3 = Color3.fromRGB(45, 95, 75)
+resetDefaultBtn.Font = Enum.Font.GothamBold
+resetDefaultBtn.Text = "Default"
+resetDefaultBtn.TextColor3 = Color3.fromRGB(140, 255, 205)
+resetDefaultBtn.TextSize = 10
+Instance.new("UICorner", resetDefaultBtn).CornerRadius = UDim.new(0, 4)
+
+local refreshAllAdjustLabels = nil
+
+local function makeStepRow(yPos, labelPrefix, getValFn, stepValFn)
+    local row = Instance.new("Frame")
+    row.Parent = layoutCustomCard
+    row.BackgroundTransparency = 1
+    row.Position = UDim2.new(0, 10, 0, yPos)
+    row.Size = UDim2.new(1, -20, 0, 24)
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Parent = row
+    lbl.BackgroundTransparency = 1
+    lbl.Position = UDim2.new(0, 0, 0, 0)
+    lbl.Size = UDim2.new(1, -76, 1, 0)
+    lbl.Font = Enum.Font.GothamSemibold
+    lbl.TextColor3 = Color3.fromRGB(215, 220, 235)
+    lbl.TextSize = 10
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+
+    local minusBtn = Instance.new("TextButton")
+    minusBtn.Parent = row
+    minusBtn.AnchorPoint = Vector2.new(1, 0.5)
+    minusBtn.Position = UDim2.new(1, -38, 0.5, 0)
+    minusBtn.Size = UDim2.new(0, 34, 0, 20)
+    minusBtn.BackgroundColor3 = Color3.fromRGB(42, 34, 58)
+    minusBtn.Font = Enum.Font.GothamBold
+    minusBtn.Text = "-1"
+    minusBtn.TextColor3 = Color3.fromRGB(255, 145, 145)
+    minusBtn.TextSize = 10
+    Instance.new("UICorner", minusBtn).CornerRadius = UDim.new(0, 4)
+
+    local plusBtn = Instance.new("TextButton")
+    plusBtn.Parent = row
+    plusBtn.AnchorPoint = Vector2.new(1, 0.5)
+    plusBtn.Position = UDim2.new(1, 0, 0.5, 0)
+    plusBtn.Size = UDim2.new(0, 34, 0, 20)
+    plusBtn.BackgroundColor3 = Color3.fromRGB(34, 58, 52)
+    plusBtn.Font = Enum.Font.GothamBold
+    plusBtn.Text = "+1"
+    plusBtn.TextColor3 = Color3.fromRGB(120, 255, 200)
+    plusBtn.TextSize = 10
+    Instance.new("UICorner", plusBtn).CornerRadius = UDim.new(0, 4)
+
+    local function syncLbl()
+        lbl.Text = string.format("%s: %+d px", labelPrefix, getValFn())
+    end
+    syncLbl()
+
+    minusBtn.MouseButton1Click:Connect(function()
+        stepValFn(-1)
+        syncLbl()
+    end)
+    plusBtn.MouseButton1Click:Connect(function()
+        stepValFn(1)
+        syncLbl()
+    end)
+
+    return syncLbl
+end
+
+local syncY = makeStepRow(31, "Atas / Bawah", function()
+    return fxOffsetY
+end, function(delta)
+    fxOffsetY = math.clamp(fxOffsetY + delta, -260, 260)
+end)
+
+local syncW = makeStepRow(58, "Lebar Kotak", function()
+    return fxExtraWidth
+end, function(delta)
+    fxExtraWidth = math.clamp(fxExtraWidth + delta, -40, 90)
+end)
+
+local syncH = makeStepRow(85, "Panjang Kotak", function()
+    return fxExtraHeight
+end, function(delta)
+    fxExtraHeight = math.clamp(fxExtraHeight + delta, -40, 110)
+end)
+
+local shapeRow = Instance.new("Frame")
+shapeRow.Parent = layoutCustomCard
+shapeRow.BackgroundTransparency = 1
+shapeRow.Position = UDim2.new(0, 10, 0, 114)
+shapeRow.Size = UDim2.new(1, -20, 0, 28)
+
+local shapeLayout = Instance.new("UIListLayout")
+shapeLayout.Parent = shapeRow
+shapeLayout.FillDirection = Enum.FillDirection.Horizontal
+shapeLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+shapeLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+shapeLayout.Padding = UDim.new(0, 6)
+
+local shapeOptions = {
+    { id = "rounded", label = "Bentuk: Rounded" },
+    { id = "sharp", label = "Bentuk: Tajam" },
+    { id = "pill", label = "Bentuk: Pill" }
+}
+
+local shapeBtnMap = {}
+local function applyBoxShapeChoice(shapeId)
+    rhythmBoxShape = shapeId
+    for id, bObj in pairs(shapeBtnMap) do
+        local sel = (id == shapeId)
+        bObj.btn.BackgroundColor3 = sel and Color3.fromRGB(58, 36, 110) or Color3.fromRGB(32, 32, 44)
+        bObj.btn.TextColor3 = sel and Color3.fromRGB(0, 255, 200) or Color3.fromRGB(205, 205, 220)
+        bObj.stroke.Thickness = sel and 1.4 or 0
+    end
+end
+
+for _, sOpt in ipairs(shapeOptions) do
+    local sBtn = Instance.new("TextButton")
+    sBtn.Name = "ShapeOpt_" .. sOpt.id
+    sBtn.Parent = shapeRow
+    sBtn.Size = UDim2.new(0.32, -4, 1, 0)
+    sBtn.Font = Enum.Font.GothamBold
+    sBtn.Text = sOpt.label
+    sBtn.TextSize = 10
+    sBtn.TextTruncate = Enum.TextTruncate.AtEnd
+    Instance.new("UICorner", sBtn).CornerRadius = UDim.new(0, 5)
+
+    local sSt = Instance.new("UIStroke")
+    sSt.Parent = sBtn
+    sSt.Color = Color3.fromRGB(0, 255, 200)
+    sSt.Thickness = 0
+
+    shapeBtnMap[sOpt.id] = { btn = sBtn, stroke = sSt }
+    sBtn.MouseButton1Click:Connect(function()
+        applyBoxShapeChoice(sOpt.id)
+    end)
+end
+applyBoxShapeChoice(rhythmBoxShape)
+
+refreshAllAdjustLabels = function()
+    syncY()
+    syncW()
+    syncH()
+    applyBoxShapeChoice(rhythmBoxShape)
+end
+
+resetDefaultBtn.MouseButton1Click:Connect(function()
+    fxOffsetY = 0
+    fxExtraWidth = 0
+    fxExtraHeight = 0
+    applyBoxShapeChoice("rounded")
+    refreshAllAdjustLabels()
+end)
+
 s4Y7p3F1(pRhythm, "Timing Offset Rhythm", -60, 60, 0, "ms", function(vL)
     rhythmOffsetMs = vL
 end)
@@ -1601,15 +1806,18 @@ spawnLoop(function()
     if m4F8e1Y6.Visible and pRhythm.Visible then
         local modeStr = rhythmPressFn and "Engine Ready" or (vsChartData and "Chart + Audio" or "Menunggu Lagu/Engine")
         rhythmStatusLabel.Text = string.format(
-            "Mode: %s | Effect: %s\nAutoplay: %s | Perfect: %s | Note Hit: %d",
+            "Mode: %s | Effect: %s (%s)\nAutoplay: %s | Y:%+d W:%+d H:%+d | Hit: %d",
             modeStr,
             string.upper(rhythmEffectStyle),
+            string.upper(rhythmBoxShape),
             rhythmAutoplayEn and "ON" or "OFF",
-            rhythmPerfect100En and "100% ON" or "OFF",
+            fxOffsetY,
+            fxExtraWidth,
+            fxExtraHeight,
             rhythmPlayedCount
         )
     end
     task.wait(0.5)
 end)
 
-print("waguri-hub v4.8 (Info + Rhythm Autoplay + Idle/Active Box Effects) loaded!")
+print("waguri-hub v4.8 (Info + Rhythm Autoplay + Custom Pos/Size/Shape +1/-1) loaded!")
