@@ -874,24 +874,24 @@ local function getCornerRadiusByShape(boxH)
     return UDim.new(0, math.clamp(math.floor(boxH * 0.16), 4, 10))
 end
 
--- Default berada di tengah huruf A, S, J, K, L, lalu ditambah fxOffsetY / fxExtraWidth / fxExtraHeight
+-- Default pas di tengah baris tuts A, S, J, K, L di bagian bawah layar
 local function computeKeyBoxRect(laneIdx)
     local cam = w4G7s3E1.CurrentCamera
     local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
     local count = #LANE_KEYS
-    local baseW = math.clamp(vp.X * 0.048, 46, 68)
+
+    local baseW = math.clamp(vp.X * 0.044, 42, 64)
     local baseH = math.clamp(vp.Y * 0.072, 42, 56)
-    local baseGap = math.clamp(vp.X * 0.010, 8, 14)
+    local stepX = math.clamp(vp.X * 0.058, 54, 82)
 
     local w = math.clamp(baseW + fxExtraWidth, 24, 160)
     local h = math.clamp(baseH + fxExtraHeight, 24, 160)
 
     local centerX = vp.X * 0.5
-    local centerY = vp.Y - (baseH * 0.5) - math.clamp(vp.Y * 0.115, 68, 96)
+    local centerY = vp.Y * 0.855
 
     local clampedIdx = math.clamp(laneIdx, 1, count)
     local relIdx = clampedIdx - ((count + 1) * 0.5)
-    local stepX = baseW + baseGap
     local x = centerX + (relIdx * stepX) - (w * 0.5)
     local y = centerY - (h * 0.5) + fxOffsetY
 
@@ -1131,7 +1131,6 @@ local function calcRhythmOffset()
     return (math.random() * 2 - 1) * 0.0015
 end
 
--- Autoplay tetap berjalan penuh; fade hanya aktif jika sedang tidak ada catatan/hold dalam waktu lama
 local function isRhythmBreakOrInactive(nowClock)
     if not rhythmAutoplayEn then
         return true
@@ -1521,7 +1520,6 @@ t6R2j9M4(pRhythm, "Perfect 100%", function(sT)
     rhythmPerfect100En = sT
 end, true)
 
--- Selector Custom Tampilan Effect: Pelangi / Glass iPhone / Petir Keren / Off
 local effectSelectorCard = Instance.new("Frame")
 effectSelectorCard.Name = "CustomEffectSelector"
 effectSelectorCard.Parent = pRhythm
@@ -1600,7 +1598,6 @@ for _, opt in ipairs(effectOptions) do
 end
 applyEffectStyleChoice(rhythmEffectStyle)
 
--- Kontrol Geser Atas/Bawah, Lebar, Panjang (+1 / -1), Bentuk Kotak & Tombol Default
 local layoutCustomCard = Instance.new("Frame")
 layoutCustomCard.Name = "CustomLayoutAdjuster"
 layoutCustomCard.Parent = pRhythm
@@ -1820,4 +1817,4 @@ spawnLoop(function()
     task.wait(0.5)
 end)
 
-print("waguri-hub v4.8 (Info + Rhythm Autoplay + Custom Pos/Size/Shape +1/-1) loaded!")
+print("waguri-hub v4.8 (Info + Rhythm Autoplay + Default Centered on Keys) loaded!")
