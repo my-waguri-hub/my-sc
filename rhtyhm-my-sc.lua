@@ -756,7 +756,7 @@ spawnLoop(function()
     task.wait(1.2)
 end)
 
------------------------------------------------------------------ RHYTHM AUTOPLAY + HURUF MENYALA & PARTIKEL EFEK
+----------------------------------------------------------------- RHYTHM AUTOPLAY + KOTAK EFEK (IDLE / AKTIF / FADE)
 local rhythmAutoplayEn = false
 local rhythmPerfect100En = true
 local rhythmOffsetMs = 0
@@ -766,17 +766,19 @@ local rhythmNotesUpIdx, rhythmClockUpIdx = 6, 9
 
 -- Pilihan efek: "off" | "pelangi" | "glass" | "petir"
 local rhythmEffectStyle = "pelangi"
-local laneActiveState = {}
-local laneKeyNodes = {}
+local lanePressState = {}
+local laneBoxNodes = {}
 local activeParticles = {}
 local lastParticleSpawn = {}
+local lastActiveActivityClock = 0
+local sessionFadeAlpha = 0 -- 0 = terlihat penuh, 1 = memudar hilang saat break / tombol hilang
 
 local LANE_KEYS = {
-    { key = Enum.KeyCode.A, label = "A" },
-    { key = Enum.KeyCode.S, label = "S" },
-    { key = Enum.KeyCode.J, label = "J" },
-    { key = Enum.KeyCode.K, label = "K" },
-    { key = Enum.KeyCode.L, label = "L" }
+    { key = Enum.KeyCode.A, label = "A", idleColor = Color3.fromRGB(95, 225, 130) },
+    { key = Enum.KeyCode.S, label = "S", idleColor = Color3.fromRGB(255, 85, 95) },
+    { key = Enum.KeyCode.J, label = "J", idleColor = Color3.fromRGB(255, 210, 60) },
+    { key = Enum.KeyCode.K, label = "K", idleColor = Color3.fromRGB(70, 175, 255) },
+    { key = Enum.KeyCode.L, label = "L", idleColor = Color3.fromRGB(255, 135, 55) }
 }
 
 local keyCodeToLaneIdx = {}
@@ -811,113 +813,135 @@ local rainbowColors = {
 
 local glassColors = {
     Color3.fromRGB(240, 250, 255),
-    Color3.fromRGB(175, 225, 255),
+    Color3.fromRGB(185, 228, 255),
     Color3.fromRGB(255, 255, 255)
 }
 
 local petirColors = {
-    Color3.fromRGB(70, 240, 255),
-    Color3.fromRGB(175, 115, 255),
-    Color3.fromRGB(195, 255, 255)
+    Color3.fromRGB(75, 240, 255),
+    Color3.fromRGB(180, 120, 255),
+    Color3.fromRGB(205, 255, 255)
 }
 
-local function getEffectColor(styleId, laneIdx, tClock, salt)
+local rainbowSeq = ColorSequence.new({
+    ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 65, 115)),
+    ColorSequenceKeypoint.new(0.20, Color3.fromRGB(255, 175, 45)),
+    ColorSequenceKeypoint.new(0.40, Color3.fromRGB(95, 255, 130)),
+    ColorSequenceKeypoint.new(0.60, Color3.fromRGB(55, 225, 255)),
+    ColorSequenceKeypoint.new(0.80, Color3.fromRGB(165, 95, 255)),
+    ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 75, 200))
+})
+
+local glassSeq = ColorSequence.new({
+    ColorSequenceKeypoint.new(0.00, Color3.fromRGB(245, 251, 255)),
+    ColorSequenceKeypoint.new(0.50, Color3.fromRGB(180, 225, 255)),
+    ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 255, 255))
+})
+
+local petirSeq = ColorSequence.new({
+    ColorSequenceKeypoint.new(0.00, Color3.fromRGB(70, 240, 255)),
+    ColorSequenceKeypoint.new(0.50, Color3.fromRGB(175, 115, 255)),
+    ColorSequenceKeypoint.new(1.00, Color3.fromRGB(190, 255, 255))
+})
+
+local function getActiveWaveColor(styleId, laneIdx, tClock, salt)
     if styleId == "glass" then
-        local idx = ((laneIdx + math.floor((tClock + (salt or 0)) * 3)) % #glassColors) + 1
+        local idx = ((laneIdx + math.floor((tClock + (salt or 0)) * 2.5)) % #glassColors) + 1
         return glassColors[idx]
     elseif styleId == "petir" then
-        local idx = ((laneIdx + math.floor((tClock * 12) + (salt or 0))) % #petirColors) + 1
+        local idx = ((laneIdx + math.floor((tClock * 10) + (salt or 0))) % #petirColors) + 1
         return petirColors[idx]
     else
-        local idx = ((laneIdx + math.floor((tClock * 6) + (salt or 0))) % #rainbowColors) + 1
+        local idx = ((laneIdx + math.floor((tClock * 5) + (salt or 0))) % #rainbowColors) + 1
         return rainbowColors[idx]
     end
 end
 
--- Posisi presisi sejajar huruf A, S, J, K, L di bagian bawah tengah layar
-local function computeKeySlotRect(laneIdx)
+-- Posisi kotak diperlebar & dinaikkan agar pas di atas tombol huruf A, S, J, K, L
+local function computeKeyBoxRect(laneIdx)
     local cam = w4G7s3E1.CurrentCamera
     local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
     local count = #LANE_KEYS
-    local slotW = math.clamp(vp.X * 0.044, 42, 62)
-    local slotH = math.clamp(vp.Y * 0.068, 38, 52)
-    local gap = math.clamp(vp.X * 0.008, 6, 12)
-    local totalW = (count * slotW) + ((count - 1) * gap)
+    local boxW = math.clamp(vp.X * 0.056, 56, 82)
+    local boxH = math.clamp(vp.Y * 0.082, 46, 62)
+    local gap = math.clamp(vp.X * 0.011, 8, 16)
+    local totalW = (count * boxW) + ((count - 1) * gap)
     local startX = (vp.X * 0.5) - (totalW * 0.5)
-    local posY = vp.Y - slotH - math.clamp(vp.Y * 0.088, 56, 78)
+    local posY = vp.Y - boxH - math.clamp(vp.Y * 0.128, 76, 108)
     local clampedIdx = math.clamp(laneIdx, 1, count)
-    return startX + ((clampedIdx - 1) * (slotW + gap)), posY, slotW, slotH
+    return startX + ((clampedIdx - 1) * (boxW + gap)), posY, boxW, boxH
 end
 
-local function getOrCreateKeyNode(laneIdx)
-    if laneKeyNodes[laneIdx] then
-        return laneKeyNodes[laneIdx]
+local function getOrCreateKeyBox(laneIdx)
+    if laneBoxNodes[laneIdx] then
+        return laneBoxNodes[laneIdx]
     end
 
-    local holder = Instance.new("Frame")
-    holder.Name = "RhythmKeyGlow_" .. tostring(laneIdx)
-    holder.Parent = fxOverlayGui
-    holder.BackgroundTransparency = 1
-    holder.BorderSizePixel = 0
-    holder.Visible = false
-    holder.ZIndex = 52
-    holder.Active = false
+    local box = Instance.new("Frame")
+    box.Name = "RhythmEffectBox_" .. tostring(laneIdx)
+    box.Parent = fxOverlayGui
+    box.BorderSizePixel = 0
+    box.Visible = false
+    box.ZIndex = 52
+    box.Active = false
+    Instance.new("UICorner", box).CornerRadius = UDim.new(0, 8)
 
-    -- Cahaya latar penuh di tuts huruf yang ditekan/ditahan
-    local glowFill = Instance.new("Frame")
-    glowFill.Name = "GlowFill"
-    glowFill.Parent = holder
-    glowFill.AnchorPoint = Vector2.new(0.5, 0.5)
-    glowFill.Position = UDim2.new(0.5, 0, 0.5, 0)
-    glowFill.Size = UDim2.new(1, 0, 1, 0)
-    glowFill.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-    glowFill.BackgroundTransparency = 0.35
-    glowFill.BorderSizePixel = 0
-    glowFill.ZIndex = 52
-    Instance.new("UICorner", glowFill).CornerRadius = UDim.new(0, 7)
+    local grad = Instance.new("UIGradient")
+    grad.Name = "BoxGrad"
+    grad.Parent = box
 
-    local glowStroke = Instance.new("UIStroke")
-    glowStroke.Name = "GlowStroke"
-    glowStroke.Parent = glowFill
-    glowStroke.Thickness = 2
-    glowStroke.Transparency = 0.1
-    glowStroke.Color = Color3.fromRGB(255, 255, 255)
+    local stroke = Instance.new("UIStroke")
+    stroke.Name = "BoxStroke"
+    stroke.Parent = box
+    stroke.Thickness = 2
+    stroke.Transparency = 0.15
 
-    -- Huruf menyala berwarna tepat di atas huruf tuts
-    local letterLabel = Instance.new("TextLabel")
-    letterLabel.Name = "GlowingLetter"
-    letterLabel.Parent = holder
-    letterLabel.AnchorPoint = Vector2.new(0.5, 0.5)
-    letterLabel.Position = UDim2.new(0.5, 0, 0.5, 0)
-    letterLabel.Size = UDim2.new(1, 0, 1, 0)
-    letterLabel.BackgroundTransparency = 1
-    letterLabel.Font = Enum.Font.GothamBlack
-    letterLabel.Text = LANE_KEYS[math.clamp(laneIdx, 1, #LANE_KEYS)].label
-    letterLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-    letterLabel.TextSize = 18
-    letterLabel.ZIndex = 54
+    local waveBar = Instance.new("Frame")
+    waveBar.Name = "WaveBar"
+    waveBar.Parent = box
+    waveBar.AnchorPoint = Vector2.new(0.5, 0.5)
+    waveBar.Position = UDim2.new(0.5, 0, 0.5, 0)
+    waveBar.Size = UDim2.new(0.9, 0, 0.24, 0)
+    waveBar.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    waveBar.BackgroundTransparency = 1
+    waveBar.BorderSizePixel = 0
+    waveBar.Visible = false
+    waveBar.ZIndex = 53
+    Instance.new("UICorner", waveBar).CornerRadius = UDim.new(1, 0)
+
+    local letterLbl = Instance.new("TextLabel")
+    letterLbl.Name = "BoxLetter"
+    letterLbl.Parent = box
+    letterLbl.AnchorPoint = Vector2.new(0.5, 0.5)
+    letterLbl.Position = UDim2.new(0.5, 0, 0.5, 0)
+    letterLbl.Size = UDim2.new(1, 0, 1, 0)
+    letterLbl.BackgroundTransparency = 1
+    letterLbl.Font = Enum.Font.GothamBlack
+    letterLbl.Text = LANE_KEYS[math.clamp(laneIdx, 1, #LANE_KEYS)].label
+    letterLbl.TextSize = 20
+    letterLbl.ZIndex = 54
 
     local letterStroke = Instance.new("UIStroke")
-    letterStroke.Name = "LetterStroke"
-    letterStroke.Parent = letterLabel
-    letterStroke.Thickness = 2.2
-    letterStroke.Transparency = 0
-    letterStroke.Color = Color3.fromRGB(255, 255, 255)
+    letterStroke.Name = "BoxLetterStroke"
+    letterStroke.Parent = letterLbl
+    letterStroke.Thickness = 1.8
+    letterStroke.Transparency = 0.2
 
     local node = {
-        holder = holder,
-        glowFill = glowFill,
-        glowStroke = glowStroke,
-        letterLabel = letterLabel,
+        box = box,
+        grad = grad,
+        stroke = stroke,
+        waveBar = waveBar,
+        letterLbl = letterLbl,
         letterStroke = letterStroke
     }
-    laneKeyNodes[laneIdx] = node
+    laneBoxNodes[laneIdx] = node
     return node
 end
 
-local function spawnSparkParticle(xCenter, yTop, color3, styleId)
-    if scriptEnded or rhythmEffectStyle == "off" then return end
-    if #activeParticles >= 90 then return end
+local function spawnActiveParticle(xCenter, yCenter, color3, styleId)
+    if scriptEnded or rhythmEffectStyle == "off" or sessionFadeAlpha >= 0.85 then return end
+    if #activeParticles >= 80 then return end
 
     local pFrame = Instance.new("Frame")
     pFrame.Parent = particleContainer
@@ -926,26 +950,22 @@ local function spawnSparkParticle(xCenter, yTop, color3, styleId)
     pFrame.BackgroundColor3 = color3
     pFrame.ZIndex = 62
 
-    local sizePx = (styleId == "glass") and math.random(5, 8) or math.random(4, 7)
+    local sizePx = math.random(4, 7)
     pFrame.Size = UDim2.fromOffset(sizePx, sizePx)
     Instance.new("UICorner", pFrame).CornerRadius = UDim.new(1, 0)
 
-    local startX = xCenter + math.random(-14, 14)
-    local startY = yTop + math.random(-4, 6)
+    local startX = xCenter + math.random(-18, 18)
+    local startY = yCenter + math.random(-8, 8)
     pFrame.Position = UDim2.fromOffset(startX, startY)
-
-    local vx = (math.random() - 0.5) * ((styleId == "petir") and 85 or 55)
-    local vy = -math.random(55, 115)
-    local life = (styleId == "petir") and (0.20 + math.random() * 0.12) or (0.32 + math.random() * 0.18)
 
     table.insert(activeParticles, {
         frame = pFrame,
         x = startX,
         y = startY,
-        vx = vx,
-        vy = vy,
+        vx = (math.random() - 0.5) * 70,
+        vy = -math.random(50, 105),
         age = 0,
-        life = life,
+        life = 0.24 + math.random() * 0.14,
         baseSize = sizePx
     })
 end
@@ -954,23 +974,22 @@ local function triggerLaneVisualPress(laneIdx, isHold)
     if scriptEnded or rhythmEffectStyle == "off" then return end
     local mappedIdx = math.clamp(laneIdx, 1, #LANE_KEYS)
     local nowClock = os.clock()
-    laneActiveState[mappedIdx] = {
+    lastActiveActivityClock = nowClock
+    lanePressState[mappedIdx] = {
         active = true,
         isHold = isHold and true or false,
         pressedAt = nowClock,
-        pulseUntil = nowClock + 0.16
+        waveUntil = nowClock + 0.18
     }
-    local x, y, w, h = computeKeySlotRect(mappedIdx)
-    local cx = x + (w * 0.5)
-    local col = getEffectColor(rhythmEffectStyle, mappedIdx, nowClock, 0)
-    for k = 1, (isHold and 5 or 7) do
-        spawnSparkParticle(cx, y + (h * 0.35), getEffectColor(rhythmEffectStyle, mappedIdx, nowClock, k * 0.37), rhythmEffectStyle)
+    local x, y, w, h = computeKeyBoxRect(mappedIdx)
+    for k = 1, (isHold and 4 or 6) do
+        spawnActiveParticle(x + (w * 0.5), y + (h * 0.5), getActiveWaveColor(rhythmEffectStyle, mappedIdx, nowClock, k * 0.3), rhythmEffectStyle)
     end
 end
 
 local function triggerLaneVisualRelease(laneIdx)
     local mappedIdx = math.clamp(laneIdx, 1, #LANE_KEYS)
-    local st = laneActiveState[mappedIdx]
+    local st = lanePressState[mappedIdx]
     if st then
         st.active = false
         st.isHold = false
@@ -978,17 +997,15 @@ local function triggerLaneVisualRelease(laneIdx)
 end
 
 local function clearAllLaneVisuals()
-    table.clear(laneActiveState)
-    for _, node in pairs(laneKeyNodes) do
-        if node and node.holder then
-            node.holder.Visible = false
+    table.clear(lanePressState)
+    for _, node in pairs(laneBoxNodes) do
+        if node and node.box then
+            node.box.Visible = false
         end
     end
     for i = #activeParticles, 1, -1 do
         local pt = activeParticles[i]
-        if pt and pt.frame then
-            pcall(function() pt.frame:Destroy() end)
-        end
+        if pt and pt.frame then pcall(function() pt.frame:Destroy() end) end
         activeParticles[i] = nil
     end
 end
@@ -1083,6 +1100,40 @@ local function calcRhythmOffset()
         return 0
     end
     return (math.random() * 2 - 1) * 0.0015
+end
+
+-- Cek apakah sedang ada bagian break / tidak ada chart / tombol tidak aktif
+local function isRhythmBreakOrInactive(nowClock)
+    if not rhythmAutoplayEn then
+        return true
+    end
+    local notes, clock = getRhythmEngineData()
+    if notes and type(clock) == "function" then
+        local okClock, rawNow = pcall(clock)
+        if okClock and type(rawNow) == "number" then
+            local hasUpcomingOrHold = false
+            for lane in pairs(rhythmHolding) do
+                hasUpcomingOrHold = true
+                break
+            end
+            if not hasUpcomingOrHold then
+                for _, n in ipairs(notes) do
+                    if not n._judged and math.abs((n.Time or 0) - rawNow) <= 3.5 then
+                        hasUpcomingOrHold = true
+                        break
+                    end
+                end
+            end
+            if not hasUpcomingOrHold and (nowClock - lastActiveActivityClock > 1.8) then
+                return true
+            end
+            return false
+        end
+    end
+    if nowClock - lastActiveActivityClock > 2.2 then
+        return true
+    end
+    return false
 end
 
 trackConn(r5T8n2Q6.Heartbeat:Connect(function()
@@ -1268,7 +1319,7 @@ if type(getgc) ~= "function" then
     end
 end
 
--- Tangkap input manual pada huruf A, S, J, K, L agar efek tetap menyala saat ditekan/ditahan
+-- Tangkap input manual pada huruf A, S, J, K, L
 trackConn(u2P7j5B9.InputBegan:Connect(function(inputObj, gP)
     if scriptEnded or gP or rhythmEffectStyle == "off" then return end
     if inputObj.UserInputType == Enum.UserInputType.Keyboard then
@@ -1289,14 +1340,15 @@ trackConn(u2P7j5B9.InputEnded:Connect(function(inputObj)
     end
 end))
 
+local wavePhase = 0
 trackConn(r5T8n2Q6.RenderStepped:Connect(function(dt)
     if scriptEnded then return end
     local dtSafe = dt or 0.016
     local nowClock = os.clock()
 
     if rhythmEffectStyle == "off" then
-        for _, node in pairs(laneKeyNodes) do
-            node.holder.Visible = false
+        for _, node in pairs(laneBoxNodes) do
+            node.box.Visible = false
         end
         for i = #activeParticles, 1, -1 do
             local pt = activeParticles[i]
@@ -1306,50 +1358,114 @@ trackConn(r5T8n2Q6.RenderStepped:Connect(function(dt)
         return
     end
 
+    local shouldFadeOut = isRhythmBreakOrInactive(nowClock)
+    if shouldFadeOut then
+        sessionFadeAlpha = math.min(1, sessionFadeAlpha + dtSafe * 3.2)
+    else
+        sessionFadeAlpha = math.max(0, sessionFadeAlpha - dtSafe * 4.5)
+    end
+
+    local anyPressedNow = false
     for laneIdx = 1, #LANE_KEYS do
-        local st = laneActiveState[laneIdx]
-        local node = laneKeyNodes[laneIdx]
-        local isLit = st and (st.active or (st.pulseUntil and nowClock < st.pulseUntil))
-
-        if isLit then
-            node = node or getOrCreateKeyNode(laneIdx)
-            local x, y, w, h = computeKeySlotRect(laneIdx)
-            local col = getEffectColor(rhythmEffectStyle, laneIdx, nowClock, 0)
-            local pulseScale = (st.pulseUntil and nowClock < st.pulseUntil) and (1 + ((st.pulseUntil - nowClock) / 0.16) * 0.16) or (st.isHold and 1.07 or 1.02)
-
-            node.holder.Position = UDim2.fromOffset(x, y)
-            node.holder.Size = UDim2.fromOffset(w, h)
-            node.holder.Visible = true
-
-            node.glowFill.Size = UDim2.fromScale(pulseScale, pulseScale)
-            node.glowFill.BackgroundColor3 = col
-            node.glowFill.BackgroundTransparency = (rhythmEffectStyle == "glass") and (st.isHold and 0.36 or 0.48) or (st.isHold and 0.28 or 0.40)
-
-            node.glowStroke.Color = (rhythmEffectStyle == "glass") and Color3.fromRGB(255, 255, 255) or col
-            node.glowStroke.Thickness = st.isHold and 2.6 or 2.0
-            node.glowStroke.Transparency = 0.05
-
-            node.letterLabel.Text = LANE_KEYS[laneIdx].label
-            node.letterLabel.TextSize = math.clamp(math.floor(h * 0.44), 14, 22)
-            node.letterLabel.TextColor3 = (rhythmEffectStyle == "glass") and Color3.fromRGB(255, 255, 255) or col
-            node.letterStroke.Color = (rhythmEffectStyle == "petir") and Color3.fromRGB(165, 250, 255) or Color3.fromRGB(255, 255, 255)
-
-            -- Partikel menyala berkesinambungan selama huruf ditahan
-            if st.active then
-                local interval = (rhythmEffectStyle == "petir") and 0.032 or 0.045
-                local lastSp = lastParticleSpawn[laneIdx] or 0
-                if nowClock - lastSp >= interval then
-                    lastParticleSpawn[laneIdx] = nowClock
-                    local pCol = getEffectColor(rhythmEffectStyle, laneIdx, nowClock, nowClock * 3)
-                    spawnSparkParticle(x + (w * 0.5), y + (h * 0.25), pCol, rhythmEffectStyle)
-                end
-            end
-        elseif node then
-            node.holder.Visible = false
+        local st = lanePressState[laneIdx]
+        if st and (st.active or (st.waveUntil and nowClock < st.waveUntil)) then
+            anyPressedNow = true
+            break
         end
     end
 
-    -- Update partikel cahaya yang melayang & memudar
+    -- Gelombang hanya bergerak saat ada tombol ditekan/ditahan dan sesi tidak sedang memudar
+    if anyPressedNow and sessionFadeAlpha < 0.9 then
+        wavePhase = (wavePhase + dtSafe * ((rhythmEffectStyle == "petir") and 4.2 or 2.4)) % 1
+    end
+
+    if sessionFadeAlpha >= 0.99 then
+        for _, node in pairs(laneBoxNodes) do
+            node.box.Visible = false
+        end
+    else
+        for laneIdx, item in ipairs(LANE_KEYS) do
+            local node = getOrCreateKeyBox(laneIdx)
+            local st = lanePressState[laneIdx]
+            local isPressed = st and (st.active or (st.waveUntil and nowClock < st.waveUntil))
+            local isHolding = st and st.active and st.isHold
+
+            local x, y, w, h = computeKeyBoxRect(laneIdx)
+            node.box.Position = UDim2.fromOffset(x, y)
+            node.box.Size = UDim2.fromOffset(w, h)
+            node.box.Visible = true
+
+            if isPressed then
+                -- Mode AKTIF (ditekan / ditahan): bergelombang & menyala penuh
+                local waveSin = math.sin(nowClock * ((rhythmEffectStyle == "petir") and 22 or 12) + laneIdx)
+                local wCol = getActiveWaveColor(rhythmEffectStyle, laneIdx, nowClock, 0)
+                node.box.BackgroundColor3 = (rhythmEffectStyle == "glass") and Color3.fromRGB(220, 242, 255) or Color3.fromRGB(255, 255, 255)
+                node.grad.Enabled = true
+                node.grad.Color = (rhythmEffectStyle == "pelangi") and rainbowSeq or ((rhythmEffectStyle == "glass") and glassSeq or petirSeq)
+                node.grad.Rotation = (rhythmEffectStyle == "glass") and 90 or 18
+                node.grad.Offset = Vector2.new((wavePhase - 0.5) * 1.4, 0)
+
+                local baseBgTrans = isHolding and 0.24 or 0.36
+                node.box.BackgroundTransparency = math.clamp(baseBgTrans + (sessionFadeAlpha * 0.65), 0.15, 1)
+
+                node.stroke.Color = (rhythmEffectStyle == "glass") and Color3.fromRGB(255, 255, 255) or wCol
+                node.stroke.Thickness = isHolding and 2.6 or 2.2
+                node.stroke.Transparency = math.clamp(0.05 + (sessionFadeAlpha * 0.95), 0, 1)
+
+                node.waveBar.Visible = true
+                node.waveBar.BackgroundColor3 = wCol
+                node.waveBar.Position = UDim2.new(0.5, 0, 0.5 + (waveSin * 0.18), 0)
+                node.waveBar.Size = UDim2.new(isHolding and 0.94 or 0.86, 0, (rhythmEffectStyle == "petir") and 0.16 or 0.24, 0)
+                node.waveBar.BackgroundTransparency = math.clamp((isHolding and 0.35 or 0.50) + (sessionFadeAlpha * 0.5), 0.2, 1)
+
+                node.letterLbl.TextColor3 = (rhythmEffectStyle == "glass") and Color3.fromRGB(255, 255, 255) or wCol
+                node.letterLbl.TextTransparency = math.clamp(sessionFadeAlpha, 0, 1)
+                node.letterStroke.Color = Color3.fromRGB(255, 255, 255)
+                node.letterStroke.Transparency = math.clamp(0.1 + (sessionFadeAlpha * 0.9), 0, 1)
+
+                if st.active and sessionFadeAlpha < 0.5 then
+                    local lastSp = lastParticleSpawn[laneIdx] or 0
+                    if nowClock - lastSp >= 0.055 then
+                        lastParticleSpawn[laneIdx] = nowClock
+                        spawnActiveParticle(x + (w * 0.5), y + (h * 0.5), wCol, rhythmEffectStyle)
+                    end
+                end
+            else
+                -- Mode IDLE (tidak ditekan / tidak ditahan): diam / statis tanpa kedip
+                node.grad.Enabled = false
+                node.waveBar.Visible = false
+
+                if rhythmEffectStyle == "glass" then
+                    node.box.BackgroundColor3 = Color3.fromRGB(220, 238, 252)
+                    node.box.BackgroundTransparency = math.clamp(0.72 + (sessionFadeAlpha * 0.28), 0.72, 1)
+                    node.stroke.Color = Color3.fromRGB(235, 248, 255)
+                    node.stroke.Thickness = 1.6
+                    node.stroke.Transparency = math.clamp(0.45 + (sessionFadeAlpha * 0.55), 0.45, 1)
+                    node.letterLbl.TextColor3 = Color3.fromRGB(240, 250, 255)
+                elseif rhythmEffectStyle == "petir" then
+                    node.box.BackgroundColor3 = Color3.fromRGB(24, 34, 58)
+                    node.box.BackgroundTransparency = math.clamp(0.68 + (sessionFadeAlpha * 0.32), 0.68, 1)
+                    node.stroke.Color = Color3.fromRGB(85, 210, 255)
+                    node.stroke.Thickness = 1.6
+                    node.stroke.Transparency = math.clamp(0.42 + (sessionFadeAlpha * 0.58), 0.42, 1)
+                    node.letterLbl.TextColor3 = Color3.fromRGB(125, 230, 255)
+                else
+                    -- Pelangi idle: warna tetap / diam per tuts
+                    node.box.BackgroundColor3 = item.idleColor
+                    node.box.BackgroundTransparency = math.clamp(0.70 + (sessionFadeAlpha * 0.30), 0.70, 1)
+                    node.stroke.Color = item.idleColor
+                    node.stroke.Thickness = 1.6
+                    node.stroke.Transparency = math.clamp(0.40 + (sessionFadeAlpha * 0.60), 0.40, 1)
+                    node.letterLbl.TextColor3 = item.idleColor
+                end
+
+                node.letterLbl.TextTransparency = math.clamp(0.15 + (sessionFadeAlpha * 0.85), 0.15, 1)
+                node.letterStroke.Color = Color3.fromRGB(15, 15, 25)
+                node.letterStroke.Transparency = math.clamp(0.5 + (sessionFadeAlpha * 0.5), 0.5, 1)
+            end
+        end
+    end
+
     for i = #activeParticles, 1, -1 do
         local pt = activeParticles[i]
         pt.age += dtSafe
@@ -1362,9 +1478,9 @@ trackConn(r5T8n2Q6.RenderStepped:Connect(function(dt)
             pt.y += pt.vy * dtSafe
             pt.vy *= 0.94
             pt.frame.Position = UDim2.fromOffset(pt.x, pt.y)
-            local curSize = math.max(2, math.floor(pt.baseSize * (1 - ratio * 0.65) + 0.5))
+            local curSize = math.max(2, math.floor(pt.baseSize * (1 - ratio * 0.6) + 0.5))
             pt.frame.Size = UDim2.fromOffset(curSize, curSize)
-            pt.frame.BackgroundTransparency = math.clamp(ratio * 0.92, 0.05, 1)
+            pt.frame.BackgroundTransparency = math.clamp(ratio * 0.9 + (sessionFadeAlpha * 0.5), 0.05, 1)
         end
     end
 end))
@@ -1376,7 +1492,8 @@ t6R2j9M4(pRhythm, "Autoplay Rhythm", function(sT)
             rhythmReleaseLane(lane)
         end
         table.clear(rhythmHolding)
-        clearAllLaneVisuals()
+    else
+        lastActiveActivityClock = os.clock()
     end
 end)
 
@@ -1429,6 +1546,8 @@ local function applyEffectStyleChoice(styleId)
     rhythmEffectStyle = styleId
     if styleId == "off" then
         clearAllLaneVisuals()
+    else
+        lastActiveActivityClock = os.clock()
     end
     for id, bObj in pairs(effectBtnMap) do
         local selected = (id == styleId)
@@ -1493,4 +1612,4 @@ spawnLoop(function()
     task.wait(0.5)
 end)
 
-print("waguri-hub v4.8 (Info + Rhythm Autoplay + Key Glow & Particles) loaded!")
+print("waguri-hub v4.8 (Info + Rhythm Autoplay + Idle/Active Box Effects) loaded!")
