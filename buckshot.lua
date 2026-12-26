@@ -681,11 +681,14 @@ spawnLoop(function()
     task.wait(1.2)
 end)
 
------------------------------------------------------------------ BUCKSHOT NEXT PELURU DETECTOR + FLOATING TEKS
+----------------------------------------------------------------- BUCKSHOT NEXT PELURU DETECTOR (RINGAN & ANTI LAG)
 local buckshotDetectorEn = false
 local currentNextShellText = "next peluru : -"
 local currentNextShellColor = Color3.fromRGB(215, 220, 240)
+local lastSourceInfo = "Menunggu data"
 local shellQueue = {}
+local cachedValueObjects = {}
+local lastCacheRebuild = 0
 
 local shellFloatGui = Instance.new("ScreenGui")
 shellFloatGui.Name = "WaguriBuckshotFloatingGui"
@@ -739,7 +742,10 @@ local function normalizeShellToken(raw)
     return nil
 end
 
-local function setNextShellState(statusVal)
+local function setNextShellState(statusVal, srcText)
+    if srcText then
+        lastSourceInfo = srcText
+    end
     if statusVal == "isi" then
         currentNextShellText = "next peluru : isi"
         currentNextShellColor = Color3.fromRGB(255, 80, 95)
@@ -758,10 +764,12 @@ end
 local function extractShellsFromTable(tbl)
     local out = {}
     if type(tbl) ~= "table" then return out end
-    for i = 1, #tbl do
-        local v = tbl[i]
+    local count = 0
+    for k, v in pairs(tbl) do
+        count += 1
+        if count > 40 then break end
         if type(v) == "table" then
-            local tok = normalizeShellToken(v.Type or v.Shell or v.Kind or v.State or v.IsLive)
+            local tok = normalizeShellToken(tostring(v.Type or v.Shell or v.Kind or v.State or v.Name or v.Color or ""))
             if not tok and type(v.IsLive) == "boolean" then
                 tok = v.IsLive and "isi" or "kosong"
             end
@@ -770,7 +778,7 @@ local function extractShellsFromTable(tbl)
             end
         elseif type(v) == "boolean" then
             table.insert(out, v and "isi" or "kosong")
-        else
+        elseif type(v) == "string" or type(v) == "number" then
             local tok = normalizeShellToken(tostring(v))
             if tok then
                 table.insert(out, tok)
@@ -780,75 +788,89 @@ local function extractShellsFromTable(tbl)
     return out
 end
 
-local function scanBuckshotState()
-    -- 1. Cek atribut / nilai pada LocalPlayer, ReplicatedStorage, dan Workspace
-    local searchRoots = { d7Q3z9X5, e9H2t5R8, w4G7s3E1 }
-    for _, root in ipairs(searchRoots) do
+local function rebuildValueCache()
+    table.clear(cachedValueObjects)
+    local roots = { d7Q3z9X5, e9H2t5R8 }
+    for _, root in ipairs(roots) do
+        if root then
+            for _, inst in ipairs(root:GetDescendants()) do
+                local n = inst.Name:lower()
+                if (n:find("shell") or n:find("peluru") or n:find("chamber") or n:find("bullet") or n:find("round") or n:find("shotgun"))
+                    and (inst:IsA("StringValue") or inst:IsA("BoolValue") or inst:IsA("IntValue") or inst:IsA("NumberValue") or inst:IsA("Folder") or inst:IsA("Configuration")) then
+                    table.insert(cachedValueObjects, inst)
+                end
+            end
+        end
+    end
+end
+
+local function scanBuckshotFast()
+    local nowClock = os.clock()
+
+    -- 1. Cek attribute pada LocalPlayer & ReplicatedStorage (sangat ringan)
+    for _, root in ipairs({ d7Q3z9X5, e9H2t5R8 }) do
         if root then
             for attrName, attrVal in pairs(root:GetAttributes()) do
                 local nAttr = attrName:lower()
                 if nAttr:find("shell") or nAttr:find("peluru") or nAttr:find("chamber") or nAttr:find("next") or nAttr:find("round") then
                     if type(attrVal) == "boolean" then
-                        return attrVal and "isi" or "kosong"
+                        return attrVal and "isi" or "kosong", "Attr:" .. attrName
                     end
                     local tok = normalizeShellToken(tostring(attrVal))
                     if tok then
-                        return tok
-                    end
-                end
-            end
-
-            for _, inst in ipairs(root:GetDescendants()) do
-                local iName = inst.Name:lower()
-                if iName:find("shell") or iName:find("peluru") or iName:find("chamber") or iName:find("bullet") then
-                    if inst:IsA("StringValue") or inst:IsA("BoolValue") or inst:IsA("IntValue") or inst:IsA("NumberValue") then
-                        local v = inst.Value
-                        if type(v) == "boolean" then
-                            return v and "isi" or "kosong"
-                        end
-                        local tok = normalizeShellToken(tostring(v))
-                        if tok then
-                            return tok
-                        end
-                    end
-                    for attrName, attrVal in pairs(inst:GetAttributes()) do
-                        local nAttr = attrName:lower()
-                        if nAttr:find("shell") or nAttr:find("peluru") or nAttr:find("chamber") or nAttr:find("live") or nAttr:find("blank") then
-                            if type(attrVal) == "boolean" then
-                                return attrVal and "isi" or "kosong"
-                            end
-                            local tok = normalizeShellToken(tostring(attrVal))
-                            if tok then
-                                return tok
-                            end
-                        end
+                        return tok, "Attr:" .. attrName
                     end
                 end
             end
         end
     end
 
-    -- 2. Cek tabel antrean shell (getgc bila tersedia)
+    -- 2. Rebuild cache objek nilai setiap 3 detik saja agar tidak lag
+    if nowClock - lastCacheRebuild >= 3.0 then
+        lastCacheRebuild = nowClock
+        pcall(rebuildValueCache)
+    end
+
+    for _, inst in ipairs(cachedValueObjects) do
+        if inst and inst.Parent then
+            if inst:IsA("StringValue") or inst:IsA("BoolValue") or inst:IsA("IntValue") or inst:IsA("NumberValue") then
+                local v = inst.Value
+                if type(v) == "boolean" then
+                    return v and "isi" or "kosong", "Val:" .. inst.Name
+                end
+                local tok = normalizeShellToken(tostring(v))
+                if tok then
+                    return tok, "Val:" .. inst.Name
+                end
+            end
+            for attrName, attrVal in pairs(inst:GetAttributes()) do
+                local nAttr = attrName:lower()
+                if nAttr:find("shell") or nAttr:find("peluru") or nAttr:find("chamber") or nAttr:find("live") or nAttr:find("blank") then
+                    if type(attrVal) == "boolean" then
+                        return attrVal and "isi" or "kosong", "InstAttr:" .. inst.Name
+                    end
+                    local tok = normalizeShellToken(tostring(attrVal))
+                    if tok then
+                        return tok, "InstAttr:" .. inst.Name
+                    end
+                end
+            end
+        end
+    end
+
+    -- 3. Cek tabel antrean shell secara terbatas jika tersedia
     if type(getgc) == "function" then
+        local checked = 0
         for _, obj in ipairs(getgc(true)) do
+            checked += 1
+            if checked > 2500 then break end
             if type(obj) == "table" then
-                if type(obj.Shells) == "table" then
-                    local list = extractShellsFromTable(obj.Shells)
+                local candidate = obj.Shells or obj.Chamber or obj.Bullets or obj.Queue or obj.ShellQueue
+                if type(candidate) == "table" then
+                    local list = extractShellsFromTable(candidate)
                     if #list > 0 then
                         shellQueue = list
-                        return list[1]
-                    end
-                elseif type(obj.Chamber) == "table" then
-                    local list = extractShellsFromTable(obj.Chamber)
-                    if #list > 0 then
-                        shellQueue = list
-                        return list[1]
-                    end
-                elseif type(obj.Queue) == "table" then
-                    local list = extractShellsFromTable(obj.Queue)
-                    if #list > 0 then
-                        shellQueue = list
-                        return list[1]
+                        return list[1], "TableQueue(" .. tostring(#list) .. ")"
                     end
                 end
             end
@@ -856,19 +878,55 @@ local function scanBuckshotState()
     end
 
     if #shellQueue > 0 then
-        return shellQueue[1]
+        return shellQueue[1], "CachedQueue"
     end
-    return nil
+
+    return nil, "Data chamber belum terekspos"
 end
+
+-- Hook ringan pada RemoteEvent jika server mengirim informasi shell/chamber
+local hookedRemotes = {}
+local function attachRemoteListeners()
+    for _, desc in ipairs(e9H2t5R8:GetDescendants()) do
+        if desc:IsA("RemoteEvent") and not hookedRemotes[desc] then
+            hookedRemotes[desc] = true
+            trackConn(desc.OnClientEvent:Connect(function(...)
+                if not buckshotDetectorEn or scriptEnded then return end
+                local args = table.pack(...)
+                for i = 1, args.n do
+                    local v = args[i]
+                    if type(v) == "table" then
+                        local list = extractShellsFromTable(v)
+                        if #list > 0 then
+                            shellQueue = list
+                            setNextShellState(list[1], "Remote:" .. desc.Name)
+                            return
+                        end
+                    elseif type(v) == "boolean" then
+                        setNextShellState(v and "isi" or "kosong", "Remote:" .. desc.Name)
+                        return
+                    elseif type(v) == "string" then
+                        local tok = normalizeShellToken(v)
+                        if tok then
+                            setNextShellState(tok, "Remote:" .. desc.Name)
+                            return
+                        end
+                    end
+                end
+            end))
+        end
+    end
+end
+pcall(attachRemoteListeners)
 
 local detectorStatusLbl = Instance.new("TextLabel")
 detectorStatusLbl.Name = "BuckshotStatusLabel"
 detectorStatusLbl.Parent = pBuckshot
 detectorStatusLbl.BackgroundColor3 = Color3.fromRGB(22, 22, 30)
 detectorStatusLbl.BackgroundTransparency = 0.1
-detectorStatusLbl.Size = UDim2.new(1, -8, 0, 56)
+detectorStatusLbl.Size = UDim2.new(1, -8, 0, 68)
 detectorStatusLbl.Font = Enum.Font.GothamSemibold
-detectorStatusLbl.Text = "Status: OFF | next peluru : -"
+detectorStatusLbl.Text = "Status: OFF | next peluru : -\nSumber: Menunggu data"
 detectorStatusLbl.TextColor3 = Color3.fromRGB(0, 255, 200)
 detectorStatusLbl.TextSize = 11
 detectorStatusLbl.TextWrapped = true
@@ -879,9 +937,9 @@ detectorHintLbl.Name = "BuckshotHintLabel"
 detectorHintLbl.Parent = pBuckshot
 detectorHintLbl.BackgroundColor3 = Color3.fromRGB(22, 22, 30)
 detectorHintLbl.BackgroundTransparency = 0.1
-detectorHintLbl.Size = UDim2.new(1, -8, 0, 44)
+detectorHintLbl.Size = UDim2.new(1, -8, 0, 48)
 detectorHintLbl.Font = Enum.Font.Gotham
-detectorHintLbl.Text = "Floating teks 'next peluru : isi/kosong' bisa di-drag ke posisi mana pun."
+detectorHintLbl.Text = "Floating teks 'next peluru : isi/kosong' bisa digeser. Jika tetap '-', berarti game menyimpan urutan peluru murni di server."
 detectorHintLbl.TextColor3 = Color3.fromRGB(190, 195, 220)
 detectorHintLbl.TextSize = 10
 detectorHintLbl.TextWrapped = true
@@ -890,27 +948,31 @@ Instance.new("UICorner", detectorHintLbl).CornerRadius = UDim.new(0, 6)
 t6R2j9M4(pBuckshot, "Deteksi Next Peluru", function(sT)
     buckshotDetectorEn = sT
     floatCard.Visible = sT
-    if not sT then
-        setNextShellState(nil)
+    if sT then
+        pcall(rebuildValueCache)
+        pcall(attachRemoteListeners)
+    else
+        setNextShellState(nil, "OFF")
     end
 end)
 
 spawnLoop(function()
     if buckshotDetectorEn and not scriptEnded then
-        local detected = nil
+        local detected, srcInfo = nil, nil
         pcall(function()
-            detected = scanBuckshotState()
+            detected, srcInfo = scanBuckshotFast()
         end)
-        setNextShellState(detected)
+        setNextShellState(detected, srcInfo)
     end
     if m4F8e1Y6.Visible and pBuckshot.Visible then
         detectorStatusLbl.Text = string.format(
-            "Detector: %s | %s",
+            "Detector: %s | %s\nSumber: %s",
             buckshotDetectorEn and "ON" or "OFF",
-            currentNextShellText
+            currentNextShellText,
+            lastSourceInfo
         )
     end
-    task.wait(0.25)
+    task.wait(0.6)
 end)
 
-print("waguri-hub v5.0 (Info Server + Buckshot Next Peluru Detector) loaded!")
+print("waguri-hub v5.1 (Info Server + Smooth Buckshot Next Peluru Detector) loaded!")
