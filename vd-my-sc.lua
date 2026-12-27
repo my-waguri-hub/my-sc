@@ -1885,6 +1885,11 @@ c5W1b7Q8(pVis, "Warna Badan Survivor (Hook)", sCols.HOOKED, function(cL) sCols.H
 c5W1b7Q8(pVis, "Warna Badan Survivor (Downed)", sCols.DOWNED, function(cL) sCols.DOWNED = cL end)
 t6R2j9M4(pVis, "ESP Generator Progress (%)", function(sT) geEn = sT end)
 t6R2j9M4(pVis, "Boost FPS (Ringan & Anti-Drop)", function(sT) fpEn = sT; aBoost(sT) end)
+t6R2j9M4(pVis, "Kado Event Natal (Pink)", function(sT)
+    if _G.WaguriXmasModule and type(_G.WaguriXmasModule.SetEnabled) == "function" then
+        _G.WaguriXmasModule.SetEnabled(sT)
+    end
+end, false)
 
 local function iBool(oB, nM)
     if not oB then return false end
