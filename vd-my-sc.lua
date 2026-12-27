@@ -403,7 +403,7 @@ x9B2z7J5.TextSize = 12
 Instance.new("UICorner", x9B2z7J5).CornerRadius = UDim.new(1, 0)
 
 local autoSkillCheckEnabled = false
-local clearXmasGiftESP -- dideklarasikan di bawah setelah fungsi ESP kado dibuat
+local clearXmasGiftESP
 
 local function endEntireScript()
 	if scriptEnded then return end
@@ -588,7 +588,6 @@ b2R6y3C5.TextYAlignment = Enum.TextYAlignment.Top
 b2R6y3C5.TextWrapped = true
 b2R6y3C5.ZIndex = 13
 
--- Counter Kado Event Natal di layar saat bermain
 local giftHud = Instance.new("Frame")
 giftHud.Name = "FloatingXmasGiftCounter"
 giftHud.Parent = s1D6p9B2
@@ -1694,7 +1693,7 @@ t6R2j9M4(pSurv, "Auto Parry Deger", function(sT) aPR = sT end)
 s4Y7p3F1(pSurv, "Parry Radius", 1, 50, 15, "studs", function(vL) pRad = vL end)
 
 -- ==========================================
--- FULLBRIGHT & BOOST FPS DENGAN RESTORE AMAN (TANPA ERROR ATMOSPHERE)
+-- FULLBRIGHT & BOOST FPS DENGAN RESTORE AMAN
 -- ==========================================
 local fbEn = false
 local keEn = false
@@ -1775,6 +1774,7 @@ end
 
 local function oPart(oB)
 	if savedPartProps[oB] then return end
+	if oB.Name == "WaguriXmasGiftHighlight" then return end
 	pcall(function()
 		if oB:IsA("BasePart") then
 			savedPartProps[oB] = {
@@ -1890,11 +1890,13 @@ trackConn(w4G7s3E1.DescendantAdded:Connect(function(oB)
 end))
 
 -- ==========================================
--- DETEKSI KADO EVENT NATAL (WARNA MERAH MUDA + COUNTER)
+-- DETEKSI KADO EVENT NATAL (WARNA MERAH MUDA + COUNTER AMAN)
 -- ==========================================
 local XMAS_PINK = Color3.fromRGB(255, 105, 195)
 local XMAS_PINK_SOFT = Color3.fromRGB(255, 165, 220)
 local trackedGiftVisuals = {}
+local cachedGifts = {}
+local lastGiftScan = 0
 local giftCountLabelRef = nil
 
 local function isDescendantOfAnyPlayerChar(inst)
@@ -1912,7 +1914,6 @@ local function isXmasGiftCandidate(inst)
 	if isDescendantOfAnyPlayerChar(inst) then return false end
 	if not (inst:IsA("Model") or inst:IsA("BasePart")) then return false end
 
-	-- Hindari memilih part anak jika ancestor-nya sudah merupakan model kado
 	local anc = inst.Parent
 	while anc and anc ~= w4G7s3E1 do
 		if anc:IsA("Model") then
@@ -1949,7 +1950,6 @@ local function isXmasGiftCandidate(inst)
 		return false
 	end
 
-	-- Pastikan memiliki posisi fisik / BasePart di map
 	if inst:IsA("BasePart") then
 		return true
 	end
@@ -1957,6 +1957,7 @@ local function isXmasGiftCandidate(inst)
 end
 
 local function getGiftAnchorPart(inst)
+	if not inst or not inst.Parent then return nil end
 	if inst:IsA("BasePart") then
 		return inst
 	end
@@ -1964,6 +1965,18 @@ local function getGiftAnchorPart(inst)
 		return inst.PrimaryPart or inst:FindFirstChildWhichIsA("BasePart", true)
 	end
 	return nil
+end
+
+local function refreshGiftCache()
+	local list = {}
+	for _, obj in ipairs(w4G7s3E1:GetDescendants()) do
+		if scriptEnded then break end
+		if isXmasGiftCandidate(obj) then
+			table.insert(list, obj)
+		end
+	end
+	cachedGifts = list
+	lastGiftScan = os.clock()
 end
 
 clearXmasGiftESP = function()
@@ -1974,6 +1987,7 @@ clearXmasGiftESP = function()
 		end
 		trackedGiftVisuals[target] = nil
 	end
+	table.clear(cachedGifts)
 end
 
 local function updateGiftCounterUI(count)
@@ -1987,19 +2001,23 @@ local function updateGiftCounterUI(count)
 	end
 end
 
-local function scanAndRenderXmasGifts()
+local function scanAndRenderXmasGifts(forceRescan)
 	if not xmasGiftEn or scriptEnded then
 		clearXmasGiftESP()
 		updateGiftCounterUI(0)
 		return
 	end
 
+	if forceRescan or (os.clock() - lastGiftScan) > 3.5 or #cachedGifts == 0 then
+		refreshGiftCache()
+	end
+
 	local activeSet = {}
 	local totalGifts = 0
 
-	for _, obj in ipairs(w4G7s3E1:GetDescendants()) do
+	for _, obj in ipairs(cachedGifts) do
 		if scriptEnded or not xmasGiftEn then break end
-		if isXmasGiftCandidate(obj) then
+		if obj and obj.Parent and isXmasGiftCandidate(obj) then
 			local anchor = getGiftAnchorPart(obj)
 			if anchor and anchor.Parent then
 				activeSet[obj] = true
@@ -2016,7 +2034,7 @@ local function scanAndRenderXmasGifts()
 					hl.FillTransparency = 0.22
 					hl.OutlineTransparency = 0
 					hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-					hl.Parent = s1D6p9B2
+					hl.Parent = obj
 					entry.hl = hl
 
 					local bb = Instance.new("BillboardGui")
@@ -2025,7 +2043,7 @@ local function scanAndRenderXmasGifts()
 					bb.Size = UDim2.new(0, 130, 0, 34)
 					bb.StudsOffset = Vector3.new(0, 2.2, 0)
 					bb.AlwaysOnTop = true
-					bb.Parent = s1D6p9B2
+					bb.Parent = anchor
 
 					local lbl = Instance.new("TextLabel")
 					lbl.Name = "GiftLabel"
@@ -2052,7 +2070,7 @@ local function scanAndRenderXmasGifts()
 					end
 				end
 
-				if entry.label then
+				if entry.label and entry.label.Parent then
 					local hrp = d7Q3z9X5.Character and d7Q3z9X5.Character:FindFirstChild("HumanoidRootPart")
 					if hrp then
 						local dist = math.floor((hrp.Position - anchor.Position).Magnitude + 0.5)
@@ -2077,6 +2095,24 @@ local function scanAndRenderXmasGifts()
 
 	updateGiftCounterUI(totalGifts)
 end
+
+trackConn(w4G7s3E1.DescendantAdded:Connect(function(oB)
+	if scriptEnded or not xmasGiftEn then return end
+	if isXmasGiftCandidate(oB) then
+		lastGiftScan = 0
+	end
+end))
+
+trackConn(w4G7s3E1.DescendantRemoving:Connect(function(oB)
+	if scriptEnded then return end
+	if trackedGiftVisuals[oB] then
+		local entry = trackedGiftVisuals[oB]
+		if entry.hl then pcall(function() entry.hl:Destroy() end) end
+		if entry.bb then pcall(function() entry.bb:Destroy() end) end
+		trackedGiftVisuals[oB] = nil
+		lastGiftScan = 0
+	end
+end))
 
 local sCols = {
 	SURVIVOR = Color3.fromRGB(50, 255, 255),
@@ -2108,12 +2144,11 @@ c5W1b7Q8(pVis, "Warna Badan Survivor (Hook)", sCols.HOOKED, function(cL) sCols.H
 c5W1b7Q8(pVis, "Warna Badan Survivor (Downed)", sCols.DOWNED, function(cL) sCols.DOWNED = cL end)
 t6R2j9M4(pVis, "ESP Generator Progress (%)", function(sT) geEn = sT end)
 
--- Tombol ON/OFF Deteksi Lokasi Kado Event Natal + Label Jumlah Kado di Bawahnya
 t6R2j9M4(pVis, "Deteksi Kado Event Natal (Pink)", function(sT)
 	xmasGiftEn = sT
 	giftHud.Visible = sT
 	if sT then
-		pcall(scanAndRenderXmasGifts)
+		pcall(scanAndRenderXmasGifts, true)
 	else
 		clearXmasGiftESP()
 		updateGiftCounterUI(0)
@@ -2304,11 +2339,11 @@ spawnLoop(function()
 			end
 
 			if xmasGiftEn then
-				scanAndRenderXmasGifts()
+				scanAndRenderXmasGifts(false)
 			end
 		end)
 	end
-	task.wait(0.6)
+	task.wait(0.8)
 end)
 
 -- ==========================================
