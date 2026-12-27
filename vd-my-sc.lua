@@ -40,7 +40,6 @@ local c6T1x8J4 = "waguri-hub"
 local scriptEnded = false
 local activeConnections = {}
 local activeLoops = {}
-local clearGiftEspAll = nil
 
 local function trackConn(conn)
     if conn then
@@ -404,13 +403,17 @@ x9B2z7J5.TextSize = 12
 Instance.new("UICorner", x9B2z7J5).CornerRadius = UDim.new(1, 0)
 
 local autoSkillCheckEnabled = false
+local pinkEnabled = false
+local clearGiftMarkers = nil
+local setXmasPinkState = nil
 
 local function endEntireScript()
     if scriptEnded then return end
     scriptEnded = true
     autoSkillCheckEnabled = false
-    if type(clearGiftEspAll) == "function" then
-        pcall(clearGiftEspAll)
+    pinkEnabled = false
+    if type(clearGiftMarkers) == "function" then
+        pcall(clearGiftMarkers)
     end
     for _, conn in ipairs(activeConnections) do
         pcall(function() conn:Disconnect() end)
@@ -608,7 +611,7 @@ end
 local pInfo = p3Z8q2K6("Info", 480)
 local pMain = p3Z8q2K6("Main", 660)
 local pSurv = p3Z8q2K6("Survivor", 520)
-local pVis = p3Z8q2K6("Visual", 990)
+local pVis = p3Z8q2K6("Visual", 980)
 local pCross = p3Z8q2K6("Crosshair", 680)
 local pKill = p3Z8q2K6("Killer", 300)
 local pTp = p3Z8q2K6("Teleport", 240)
@@ -1671,7 +1674,6 @@ local fbEn = false
 local keEn = false
 local seEn = false
 local geEn = false
-local giftEspEn = false
 local fpEn = false
 
 local defaultLightingState = {
@@ -1860,313 +1862,163 @@ trackConn(w4G7s3E1.DescendantAdded:Connect(function(oB)
     if not scriptEnded and fpEn then oPart(oB) end
 end))
 
+-- ==========================================
+-- DETEKSI KADO NATAL (PINK + COUNTER)
+-- ==========================================
+local counterBox = Instance.new("Frame")
+counterBox.Name = "XmasCounterBox"
+counterBox.Parent = s1D6p9B2
+counterBox.BackgroundColor3 = Color3.fromRGB(25, 12, 26)
+counterBox.BackgroundTransparency = 0.15
+counterBox.Position = UDim2.new(0.5, -90, 0.09, 0)
+counterBox.Size = UDim2.new(0, 180, 0, 30)
+counterBox.Active = true
+counterBox.Draggable = true
+counterBox.Visible = false
+Instance.new("UICorner", counterBox).CornerRadius = UDim.new(0, 8)
+
+local counterStroke = Instance.new("UIStroke")
+counterStroke.Color = Color3.fromRGB(255, 105, 195)
+counterStroke.Thickness = 1.2
+counterStroke.Parent = counterBox
+
+local counterText = Instance.new("TextLabel")
+counterText.Parent = counterBox
+counterText.BackgroundTransparency = 1
+counterText.Size = UDim2.new(1, 0, 1, 0)
+counterText.Font = Enum.Font.GothamBold
+counterText.Text = "Kado Natal: 0"
+counterText.TextColor3 = Color3.fromRGB(255, 155, 215)
+counterText.TextSize = 11
+
+local toggleBtn = Instance.new("TextButton")
+toggleBtn.Name = "XmasQuickToggle"
+toggleBtn.Parent = s1D6p9B2
+toggleBtn.BackgroundColor3 = Color3.fromRGB(45, 20, 45)
+toggleBtn.Position = UDim2.new(0.04, 0, 0.30, 0)
+toggleBtn.Size = UDim2.new(0, 118, 0, 28)
+toggleBtn.Font = Enum.Font.GothamBold
+toggleBtn.Text = "Kado Pink: OFF"
+toggleBtn.TextColor3 = Color3.fromRGB(255, 140, 205)
+toggleBtn.TextSize = 11
+toggleBtn.Active = true
+toggleBtn.Draggable = true
+Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(0, 6)
+
+local xmasMarkers = {}
+
+local function isPlayerDescendant(obj)
+    for _, plr in ipairs(p9X2m7K4:GetPlayers()) do
+        if plr.Character and obj:IsDescendantOf(plr.Character) then
+            return true
+        end
+    end
+    return false
+end
+
+local function isGiftObj(obj)
+    if not obj or not obj.Parent then return false end
+    if not (obj:IsA("Model") or obj:IsA("BasePart")) then return false end
+    if isPlayerDescendant(obj) then return false end
+    local n = obj.Name:lower()
+    if n:find("gifting", 1, true) then return false end
+    return n:find("gift", 1, true)
+        or n:find("present", 1, true)
+        or n:find("xmas", 1, true)
+        or n:find("christmas", 1, true)
+        or n:find("kado", 1, true)
+end
+
+clearGiftMarkers = function()
+    for _, item in ipairs(xmasMarkers) do
+        if item.hl then pcall(function() item.hl:Destroy() end) end
+        if item.bb then pcall(function() item.bb:Destroy() end) end
+    end
+    table.clear(xmasMarkers)
+end
+
+local function scanGifts()
+    clearGiftMarkers()
+    if scriptEnded or not pinkEnabled then
+        counterText.Text = "Kado Natal: 0"
+        return
+    end
+
+    local count = 0
+    for _, obj in ipairs(w4G7s3E1:GetDescendants()) do
+        if scriptEnded or not pinkEnabled then break end
+        if isGiftObj(obj) then
+            local anchor = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart", true)
+            if anchor then
+                count = count + 1
+                local hl = Instance.new("Highlight")
+                hl.Adornee = obj
+                hl.FillColor = Color3.fromRGB(255, 105, 195)
+                hl.OutlineColor = Color3.fromRGB(255, 230, 245)
+                hl.FillTransparency = 0.25
+                hl.OutlineTransparency = 0
+                hl.Parent = obj
+
+                local bb = Instance.new("BillboardGui")
+                bb.Adornee = anchor
+                bb.Size = UDim2.new(0, 110, 0, 28)
+                bb.StudsOffset = Vector3.new(0, 2.2, 0)
+                bb.AlwaysOnTop = true
+                bb.Parent = anchor
+
+                local lbl = Instance.new("TextLabel")
+                lbl.BackgroundTransparency = 1
+                lbl.Size = UDim2.new(1, 0, 1, 0)
+                lbl.Font = Enum.Font.GothamBold
+                lbl.Text = "KADO NATAL"
+                lbl.TextColor3 = Color3.fromRGB(255, 155, 215)
+                lbl.TextSize = 11
+                lbl.TextStrokeTransparency = 0.2
+                lbl.Parent = bb
+
+                table.insert(xmasMarkers, { hl = hl, bb = bb })
+            end
+        end
+    end
+    counterText.Text = "Kado Natal: " .. tostring(count)
+end
+
+local _, setVisualXmasToggle = nil, nil
+setXmasPinkState = function(state, syncMenu)
+    if scriptEnded then return end
+    pinkEnabled = state and true or false
+    counterBox.Visible = pinkEnabled
+    if pinkEnabled then
+        toggleBtn.Text = "Kado Pink: ON"
+        scanGifts()
+    else
+        toggleBtn.Text = "Kado Pink: OFF"
+        clearGiftMarkers()
+        counterText.Text = "Kado Natal: 0"
+    end
+    if syncMenu and type(setVisualXmasToggle) == "function" then
+        pcall(setVisualXmasToggle, pinkEnabled, true)
+    end
+end
+
+toggleBtn.MouseButton1Click:Connect(function()
+    if scriptEnded then return end
+    setXmasPinkState(not pinkEnabled, true)
+end)
+
+spawnLoop(function()
+    if pinkEnabled and not scriptEnded then
+        pcall(scanGifts)
+    end
+    task.wait(1.5)
+end)
+
 local sCols = {
     SURVIVOR = Color3.fromRGB(50, 255, 255),
     ONE_HIT = Color3.fromRGB(255, 220, 40),
     DOWNED = Color3.fromRGB(255, 55, 55),
     HOOKED = Color3.fromRGB(255, 130, 0)
 }
-
--- ==========================================
--- DETEKSI LOKASI KADO EVENT NATAL + COUNTER MAP
--- ==========================================
-local giftCounterFrame = Instance.new("Frame")
-giftCounterFrame.Name = "GiftCounterCard"
-giftCounterFrame.Parent = pVis
-giftCounterFrame.BackgroundColor3 = Color3.fromRGB(18, 22, 32)
-giftCounterFrame.BackgroundTransparency = 0.08
-giftCounterFrame.Size = UDim2.new(1, -8, 0, 32)
-Instance.new("UICorner", giftCounterFrame).CornerRadius = UDim.new(0, 6)
-
-local giftCounterStroke = Instance.new("UIStroke")
-giftCounterStroke.Color = Color3.fromRGB(70, 255, 140)
-giftCounterStroke.Thickness = 1
-giftCounterStroke.Transparency = 0.45
-giftCounterStroke.Parent = giftCounterFrame
-
-local giftCounterLabel = Instance.new("TextLabel")
-giftCounterLabel.Name = "GiftCountText"
-giftCounterLabel.Parent = giftCounterFrame
-giftCounterLabel.BackgroundTransparency = 1
-giftCounterLabel.Position = UDim2.new(0, 10, 0, 0)
-giftCounterLabel.Size = UDim2.new(1, -20, 1, 0)
-giftCounterLabel.Font = Enum.Font.GothamBold
-giftCounterLabel.Text = "Kado di Map: OFF (Aktifkan ESP Kado Natal)"
-giftCounterLabel.TextColor3 = Color3.fromRGB(175, 185, 205)
-giftCounterLabel.TextSize = 11
-giftCounterLabel.TextXAlignment = Enum.TextXAlignment.Left
-giftCounterLabel.TextTruncate = Enum.TextTruncate.AtEnd
-
-local GIFT_KEYWORDS = {
-    "gift", "present", "xmas", "christmas", "holiday", "festive", "kado", "surprisebox", "giftbox", "presentbox"
-}
-local GIFT_EXCLUDE_KEYWORDS = {
-    "tree", "christmastree", "xmastree", "ornament", "bauble", "lights", "garland", "wreath", "snowman", "stocking",
-    "generator", "pallet", "hook", "gate", "exit", "locker", "chest", "totem", "character", "avatar", "backpack", "tool"
-}
-
-local activeGiftEspItems = {}
-local lastGiftScanTime = 0
-local cachedGiftTargets = {}
-
-local function hasAnyKeyword(str, list)
-    if type(str) ~= "string" or str == "" then return false end
-    local low = str:lower()
-    for _, kw in ipairs(list) do
-        if low:find(kw, 1, true) then
-            return true
-        end
-    end
-    return false
-end
-
-local function isDescendantOfPlayerCharacter(inst)
-    if not inst then return false end
-    for _, plr in ipairs(p9X2m7K4:GetPlayers()) do
-        if plr and plr.Character and inst:IsDescendantOf(plr.Character) then
-            return true
-        end
-    end
-    return false
-end
-
-local function getGiftAnchorPart(obj)
-    if not obj or not obj.Parent then return nil end
-    if obj:IsA("BasePart") then
-        return obj
-    end
-    if obj:IsA("Model") then
-        if obj.PrimaryPart and obj.PrimaryPart:IsA("BasePart") then
-            return obj.PrimaryPart
-        end
-        local preferred = obj:FindFirstChild("Box") or obj:FindFirstChild("Gift") or obj:FindFirstChild("Present") or obj:FindFirstChild("Main") or obj:FindFirstChild("Center")
-        if preferred and preferred:IsA("BasePart") then
-            return preferred
-        end
-        local ok, part = pcall(function()
-            return obj:FindFirstChildWhichIsA("BasePart", true)
-        end)
-        if ok and part and part:IsA("BasePart") then
-            return part
-        end
-    end
-    return nil
-end
-
-local function looksLikeEventGift(obj)
-    if not obj or not obj.Parent then return nil end
-    if not (obj:IsA("Model") or obj:IsA("BasePart")) then return nil end
-    if isDescendantOfPlayerCharacter(obj) then return nil end
-
-    local name = tostring(obj.Name or "")
-    local attrGift = obj:GetAttribute("IsGift") or obj:GetAttribute("Gift") or obj:GetAttribute("Present") or obj:GetAttribute("ChristmasGift") or obj:GetAttribute("EventGift")
-    local matchedByAttrOrName = (attrGift == true) or hasAnyKeyword(name, GIFT_KEYWORDS)
-
-    if not matchedByAttrOrName then
-        return nil
-    end
-
-    if hasAnyKeyword(name, GIFT_EXCLUDE_KEYWORDS) then
-        return nil
-    end
-
-    local anchor = getGiftAnchorPart(obj)
-    if not anchor or not anchor.Parent then
-        return nil
-    end
-
-    local lowName = name:lower()
-    local displayLabel = "Kado Natal"
-    if lowName:find("gold", 1, true) or lowName:find("golden", 1, true) or lowName:find("rare", 1, true) or lowName:find("special", 1, true) then
-        displayLabel = "Kado Emas"
-    elseif lowName:find("green", 1, true) then
-        displayLabel = "Kado Hijau"
-    elseif lowName:find("red", 1, true) then
-        displayLabel = "Kado Merah"
-    end
-
-    return {
-        container = obj,
-        anchor = anchor,
-        label = displayLabel
-    }
-end
-
-local function clearGiftEspEntry(entry)
-    if not entry then return end
-    if entry.bb then
-        pcall(function() entry.bb:Destroy() end)
-    end
-    if entry.hl then
-        pcall(function() entry.hl:Destroy() end)
-    end
-end
-
-clearGiftEspAll = function()
-    for key, entry in pairs(activeGiftEspItems) do
-        clearGiftEspEntry(entry)
-        activeGiftEspItems[key] = nil
-    end
-    table.clear(cachedGiftTargets)
-    if giftCounterLabel then
-        giftCounterLabel.Text = "Kado di Map: OFF (0 Kado)"
-        giftCounterLabel.TextColor3 = Color3.fromRGB(175, 185, 205)
-    end
-end
-
-local function scanMapGifts()
-    local found = {}
-    local seen = {}
-
-    local ok, descendants = pcall(function()
-        return w4G7s3E1:GetDescendants()
-    end)
-    if not ok or type(descendants) ~= "table" then
-        return found
-    end
-
-    for _, inst in ipairs(descendants) do
-        local info = looksLikeEventGift(inst)
-        if info and not seen[info.container] then
-            seen[info.container] = true
-            table.insert(found, info)
-        end
-    end
-
-    return found
-end
-
-local function applyGiftEspVisual(info, distStuds)
-    local container = info.container
-    local anchor = info.anchor
-    if not container or not container.Parent or not anchor or not anchor.Parent then
-        return false
-    end
-
-    local key = container
-    local entry = activeGiftEspItems[key]
-    local textStr = string.format("[%s]\n%.0fm", info.label, math.max(0, distStuds or 0))
-    local espColor = Color3.fromRGB(90, 255, 145)
-    if info.label == "Kado Emas" then
-        espColor = Color3.fromRGB(255, 215, 55)
-    elseif info.label == "Kado Merah" then
-        espColor = Color3.fromRGB(255, 75, 95)
-    end
-
-    if not entry then
-        local bb = Instance.new("BillboardGui")
-        bb.Name = "WaguriGiftESP_BB"
-        bb.Adornee = anchor
-        bb.Size = UDim2.new(0, 120, 0, 42)
-        bb.StudsOffset = Vector3.new(0, 2.4, 0)
-        bb.AlwaysOnTop = true
-        bb.Parent = anchor
-
-        local tl = Instance.new("TextLabel")
-        tl.Name = "GiftEspText"
-        tl.Parent = bb
-        tl.BackgroundTransparency = 1
-        tl.Size = UDim2.new(1, 0, 1, 0)
-        tl.Font = Enum.Font.GothamBold
-        tl.Text = textStr
-        tl.TextColor3 = espColor
-        tl.TextSize = 12
-        tl.TextStrokeTransparency = 0.2
-
-        local hl = Instance.new("Highlight")
-        hl.Name = "WaguriGiftESP_HL"
-        hl.Adornee = container
-        hl.FillColor = espColor
-        hl.OutlineColor = Color3.fromRGB(255, 255, 255)
-        hl.FillTransparency = 0.35
-        hl.OutlineTransparency = 0
-        hl.Parent = container
-
-        activeGiftEspItems[key] = {
-            container = container,
-            anchor = anchor,
-            bb = bb,
-            labelObj = tl,
-            hl = hl
-        }
-    else
-        if entry.bb and entry.bb.Parent ~= anchor then
-            pcall(function() entry.bb.Adornee = anchor; entry.bb.Parent = anchor end)
-        end
-        if entry.labelObj and entry.labelObj.Parent then
-            entry.labelObj.Text = textStr
-            entry.labelObj.TextColor3 = espColor
-        end
-        if entry.hl and entry.hl.Parent then
-            entry.hl.FillColor = espColor
-        end
-    end
-
-    return true
-end
-
-local function updateGiftDetectionAndCounter(forceRescan)
-    if not giftEspEn or scriptEnded then
-        return
-    end
-
-    local now = os.clock()
-    if forceRescan or (now - lastGiftScanTime) >= 2.0 or #cachedGiftTargets == 0 then
-        cachedGiftTargets = scanMapGifts()
-        lastGiftScanTime = now
-    end
-
-    local myChar = d7Q3z9X5 and d7Q3z9X5.Character
-    local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
-    local myPos = (myRoot and myRoot:IsA("BasePart")) and myRoot.Position or nil
-
-    local validContainers = {}
-    local validCount = 0
-    local nearestDist = math.huge
-
-    for _, info in ipairs(cachedGiftTargets) do
-        if info and info.container and info.container.Parent and info.anchor and info.anchor.Parent then
-            local dist = 0
-            if myPos then
-                local okDist, mag = pcall(function()
-                    return (myPos - info.anchor.Position).Magnitude
-                end)
-                if okDist and type(mag) == "number" then
-                    dist = mag
-                    if dist < nearestDist then
-                        nearestDist = dist
-                    end
-                end
-            end
-
-            if applyGiftEspVisual(info, dist) then
-                validCount = validCount + 1
-                validContainers[info.container] = true
-            end
-        end
-    end
-
-    for key, entry in pairs(activeGiftEspItems) do
-        if not validContainers[key] then
-            clearGiftEspEntry(entry)
-            activeGiftEspItems[key] = nil
-        end
-    end
-
-    if giftCounterLabel then
-        if validCount > 0 then
-            if nearestDist < math.huge then
-                giftCounterLabel.Text = string.format("Kado di Map: %d Kado | Terdekat: %.0fm", validCount, nearestDist)
-            else
-                giftCounterLabel.Text = string.format("Kado di Map: %d Kado Terdeteksi", validCount)
-            end
-            giftCounterLabel.TextColor3 = Color3.fromRGB(90, 255, 145)
-        else
-            giftCounterLabel.Text = "Kado di Map: 0 Kado (Memindai Map...)"
-            giftCounterLabel.TextColor3 = Color3.fromRGB(255, 215, 90)
-        end
-    end
-end
 
 t6R2j9M4(pVis, "Floating FPS & Ping (Real-Time)", function(sT) e1B5c8H2 = sT; f7Q2m6W4.Visible = sT end)
 t6R2j9M4(pVis, "Fullbright (Anti-Gelap)", function(sT)
@@ -2183,6 +2035,9 @@ t6R2j9M4(pVis, "Fullbright (Anti-Gelap)", function(sT)
         restoreDefaultLighting()
     end
 end)
+_, setVisualXmasToggle = t6R2j9M4(pVis, "Deteksi Kado Natal (Pink + Counter)", function(sT)
+    setXmasPinkState(sT, false)
+end, false)
 t6R2j9M4(pVis, "ESP Killer", function(sT) keEn = sT end)
 t6R2j9M4(pVis, "ESP Survivor (1 Hit / Hook / Downed)", function(sT) seEn = sT end)
 c5W1b7Q8(pVis, "Warna Badan Survivor (Normal)", sCols.SURVIVOR, function(cL) sCols.SURVIVOR = cL end)
@@ -2190,21 +2045,6 @@ c5W1b7Q8(pVis, "Warna Badan Survivor (1 Hit)", sCols.ONE_HIT, function(cL) sCols
 c5W1b7Q8(pVis, "Warna Badan Survivor (Hook)", sCols.HOOKED, function(cL) sCols.HOOKED = cL end)
 c5W1b7Q8(pVis, "Warna Badan Survivor (Downed)", sCols.DOWNED, function(cL) sCols.DOWNED = cL end)
 t6R2j9M4(pVis, "ESP Generator Progress (%)", function(sT) geEn = sT end)
-t6R2j9M4(pVis, "ESP Kado Event Natal", function(sT)
-    giftEspEn = sT
-    if sT then
-        giftCounterLabel.Text = "Kado di Map: Memindai..."
-        giftCounterLabel.TextColor3 = Color3.fromRGB(0, 255, 200)
-        task.spawn(function()
-            pcall(function()
-                updateGiftDetectionAndCounter(true)
-            end)
-        end)
-    else
-        clearGiftEspAll()
-    end
-end)
-giftCounterFrame.Parent = pVis
 t6R2j9M4(pVis, "Boost FPS (Ringan & Anti-Drop)", function(sT) fpEn = sT; aBoost(sT) end)
 
 local function iBool(oB, nM)
@@ -2308,7 +2148,7 @@ local function refreshGeneratorCache()
 end
 
 spawnLoop(function()
-    if keEn or seEn or geEn or giftEspEn then
+    if keEn or seEn or geEn then
         pcall(function()
             if keEn or seEn then
                 for _, pL in ipairs(p9X2m7K4:GetPlayers()) do
@@ -2361,10 +2201,6 @@ spawnLoop(function()
                         end
                     end
                 end
-            end
-
-            if giftEspEn then
-                updateGiftDetectionAndCounter(false)
             end
         end)
     end
