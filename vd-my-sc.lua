@@ -403,15 +403,11 @@ x9B2z7J5.TextSize = 12
 Instance.new("UICorner", x9B2z7J5).CornerRadius = UDim.new(1, 0)
 
 local autoSkillCheckEnabled = false
-local cleanupXmasAddon = nil
 
 local function endEntireScript()
     if scriptEnded then return end
     scriptEnded = true
     autoSkillCheckEnabled = false
-    if type(cleanupXmasAddon) == "function" then
-        pcall(cleanupXmasAddon)
-    end
     for _, conn in ipairs(activeConnections) do
         pcall(function() conn:Disconnect() end)
     end
@@ -608,7 +604,7 @@ end
 local pInfo = p3Z8q2K6("Info", 480)
 local pMain = p3Z8q2K6("Main", 660)
 local pSurv = p3Z8q2K6("Survivor", 520)
-local pVis = p3Z8q2K6("Visual", 970)
+local pVis = p3Z8q2K6("Visual", 920)
 local pCross = p3Z8q2K6("Crosshair", 680)
 local pKill = p3Z8q2K6("Killer", 300)
 local pTp = p3Z8q2K6("Teleport", 240)
@@ -1889,167 +1885,6 @@ c5W1b7Q8(pVis, "Warna Badan Survivor (Hook)", sCols.HOOKED, function(cL) sCols.H
 c5W1b7Q8(pVis, "Warna Badan Survivor (Downed)", sCols.DOWNED, function(cL) sCols.DOWNED = cL end)
 t6R2j9M4(pVis, "ESP Generator Progress (%)", function(sT) geEn = sT end)
 t6R2j9M4(pVis, "Boost FPS (Ringan & Anti-Drop)", function(sT) fpEn = sT; aBoost(sT) end)
-
--- ==========================================
--- ADDON TERINTEGRASI: KADO NATAL (PINK + MENU VISUAL)
--- ==========================================
-local xmasCounterBox = Instance.new("Frame")
-xmasCounterBox.Name = "XmasCounterBox"
-xmasCounterBox.Parent = s1D6p9B2
-xmasCounterBox.BackgroundColor3 = Color3.fromRGB(25, 12, 26)
-xmasCounterBox.BackgroundTransparency = 0.15
-xmasCounterBox.Position = UDim2.new(0.5, -90, 0.09, 0)
-xmasCounterBox.Size = UDim2.new(0, 180, 0, 30)
-xmasCounterBox.Active = true
-xmasCounterBox.Draggable = true
-xmasCounterBox.ZIndex = 12
-xmasCounterBox.Visible = false
-Instance.new("UICorner", xmasCounterBox).CornerRadius = UDim.new(0, 8)
-
-local xmasCounterStroke = Instance.new("UIStroke")
-xmasCounterStroke.Color = Color3.fromRGB(255, 105, 195)
-xmasCounterStroke.Thickness = 1.2
-xmasCounterStroke.Parent = xmasCounterBox
-
-local xmasCounterText = Instance.new("TextLabel")
-xmasCounterText.Parent = xmasCounterBox
-xmasCounterText.BackgroundTransparency = 1
-xmasCounterText.Size = UDim2.new(1, 0, 1, 0)
-xmasCounterText.Font = Enum.Font.GothamBold
-xmasCounterText.Text = "Kado Natal: 0"
-xmasCounterText.TextColor3 = Color3.fromRGB(255, 155, 215)
-xmasCounterText.TextSize = 11
-xmasCounterText.ZIndex = 13
-
-local xmasPinkEnabled = false
-local xmasGiftMarkers = {}
-local xmasScanBusy = false
-
-local function xmasIsPlayerPart(inst)
-    for _, plr in ipairs(p9X2m7K4:GetPlayers()) do
-        if plr.Character and inst:IsDescendantOf(plr.Character) then
-            return true
-        end
-    end
-    return false
-end
-
-local function xmasIsGift(inst)
-    if not inst or not inst.Parent then return false end
-    if not (inst:IsA("Model") or inst:IsA("BasePart")) then return false end
-    if xmasIsPlayerPart(inst) then return false end
-    local low = inst.Name:lower()
-    if low:find("gifting", 1, true) then return false end
-    return low:find("gift", 1, true)
-        or low:find("present", 1, true)
-        or low:find("xmas", 1, true)
-        or low:find("christmas", 1, true)
-        or low:find("kado", 1, true)
-end
-
-local function xmasClearMarkers()
-    for _, item in ipairs(xmasGiftMarkers) do
-        if item.hl then pcall(function() item.hl:Destroy() end) end
-        if item.bb then pcall(function() item.bb:Destroy() end) end
-    end
-    table.clear(xmasGiftMarkers)
-end
-
-local function xmasScanGifts()
-    if xmasScanBusy or scriptEnded then return end
-    xmasScanBusy = true
-    local ok = pcall(function()
-        xmasClearMarkers()
-        if not xmasPinkEnabled then
-            xmasCounterText.Text = "Kado Natal: 0"
-            return
-        end
-
-        local total = 0
-        local step = 0
-        for _, inst in ipairs(w4G7s3E1:GetDescendants()) do
-            if scriptEnded or not xmasPinkEnabled then
-                xmasClearMarkers()
-                xmasCounterText.Text = "Kado Natal: 0"
-                return
-            end
-            if xmasIsGift(inst) then
-                local anchor = inst:IsA("BasePart") and inst or inst:FindFirstChildWhichIsA("BasePart", true)
-                if anchor then
-                    total = total + 1
-                    step = step + 1
-
-                    local hl = Instance.new("Highlight")
-                    hl.Name = "WaguriXmasGiftHL"
-                    hl.Adornee = inst
-                    hl.FillColor = Color3.fromRGB(255, 105, 195)
-                    hl.OutlineColor = Color3.fromRGB(255, 230, 245)
-                    hl.FillTransparency = 0.25
-                    hl.OutlineTransparency = 0
-                    hl.Parent = inst
-
-                    local bb = Instance.new("BillboardGui")
-                    bb.Name = "WaguriXmasGiftBB"
-                    bb.Adornee = anchor
-                    bb.Size = UDim2.new(0, 110, 0, 28)
-                    bb.StudsOffset = Vector3.new(0, 2.2, 0)
-                    bb.AlwaysOnTop = true
-                    bb.Parent = anchor
-
-                    local lbl = Instance.new("TextLabel")
-                    lbl.BackgroundTransparency = 1
-                    lbl.Size = UDim2.new(1, 0, 1, 0)
-                    lbl.Font = Enum.Font.GothamBold
-                    lbl.Text = "KADO NATAL"
-                    lbl.TextColor3 = Color3.fromRGB(255, 155, 215)
-                    lbl.TextSize = 11
-                    lbl.TextStrokeTransparency = 0.2
-                    lbl.Parent = bb
-
-                    table.insert(xmasGiftMarkers, { hl = hl, bb = bb })
-
-                    if step % 12 == 0 then
-                        task.wait()
-                    end
-                end
-            end
-        end
-
-        if xmasPinkEnabled and not scriptEnded then
-            xmasCounterText.Text = "Kado Natal: " .. tostring(total)
-        end
-    end)
-    if not ok and not scriptEnded then
-        xmasCounterText.Text = "Kado Natal: 0"
-    end
-    xmasScanBusy = false
-end
-
-cleanupXmasAddon = function()
-    xmasPinkEnabled = false
-    xmasClearMarkers()
-    if xmasCounterBox then
-        pcall(function() xmasCounterBox.Visible = false end)
-    end
-end
-
-t6R2j9M4(pVis, "Kado Event Natal (Pink)", function(sT)
-    xmasPinkEnabled = sT
-    xmasCounterBox.Visible = sT
-    if sT then
-        task.spawn(xmasScanGifts)
-    else
-        xmasClearMarkers()
-        xmasCounterText.Text = "Kado Natal: 0"
-    end
-end, false)
-
-spawnLoop(function()
-    if xmasPinkEnabled and not xmasScanBusy then
-        xmasScanGifts()
-    end
-    task.wait(2.0)
-end)
 
 local function iBool(oB, nM)
     if not oB then return false end
