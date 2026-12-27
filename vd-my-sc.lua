@@ -403,18 +403,11 @@ x9B2z7J5.TextSize = 12
 Instance.new("UICorner", x9B2z7J5).CornerRadius = UDim.new(1, 0)
 
 local autoSkillCheckEnabled = false
-local pinkEnabled = false
-local clearGiftMarkers = nil
-local setXmasPinkState = nil
 
 local function endEntireScript()
     if scriptEnded then return end
     scriptEnded = true
     autoSkillCheckEnabled = false
-    pinkEnabled = false
-    if type(clearGiftMarkers) == "function" then
-        pcall(clearGiftMarkers)
-    end
     for _, conn in ipairs(activeConnections) do
         pcall(function() conn:Disconnect() end)
     end
@@ -611,7 +604,7 @@ end
 local pInfo = p3Z8q2K6("Info", 480)
 local pMain = p3Z8q2K6("Main", 660)
 local pSurv = p3Z8q2K6("Survivor", 520)
-local pVis = p3Z8q2K6("Visual", 980)
+local pVis = p3Z8q2K6("Visual", 920)
 local pCross = p3Z8q2K6("Crosshair", 680)
 local pKill = p3Z8q2K6("Killer", 300)
 local pTp = p3Z8q2K6("Teleport", 240)
@@ -1862,157 +1855,6 @@ trackConn(w4G7s3E1.DescendantAdded:Connect(function(oB)
     if not scriptEnded and fpEn then oPart(oB) end
 end))
 
--- ==========================================
--- DETEKSI KADO NATAL (PINK + COUNTER)
--- ==========================================
-local counterBox = Instance.new("Frame")
-counterBox.Name = "XmasCounterBox"
-counterBox.Parent = s1D6p9B2
-counterBox.BackgroundColor3 = Color3.fromRGB(25, 12, 26)
-counterBox.BackgroundTransparency = 0.15
-counterBox.Position = UDim2.new(0.5, -90, 0.09, 0)
-counterBox.Size = UDim2.new(0, 180, 0, 30)
-counterBox.Active = true
-counterBox.Draggable = true
-counterBox.Visible = false
-Instance.new("UICorner", counterBox).CornerRadius = UDim.new(0, 8)
-
-local counterStroke = Instance.new("UIStroke")
-counterStroke.Color = Color3.fromRGB(255, 105, 195)
-counterStroke.Thickness = 1.2
-counterStroke.Parent = counterBox
-
-local counterText = Instance.new("TextLabel")
-counterText.Parent = counterBox
-counterText.BackgroundTransparency = 1
-counterText.Size = UDim2.new(1, 0, 1, 0)
-counterText.Font = Enum.Font.GothamBold
-counterText.Text = "Kado Natal: 0"
-counterText.TextColor3 = Color3.fromRGB(255, 155, 215)
-counterText.TextSize = 11
-
-local toggleBtn = Instance.new("TextButton")
-toggleBtn.Name = "XmasQuickToggle"
-toggleBtn.Parent = s1D6p9B2
-toggleBtn.BackgroundColor3 = Color3.fromRGB(45, 20, 45)
-toggleBtn.Position = UDim2.new(0.04, 0, 0.30, 0)
-toggleBtn.Size = UDim2.new(0, 118, 0, 28)
-toggleBtn.Font = Enum.Font.GothamBold
-toggleBtn.Text = "Kado Pink: OFF"
-toggleBtn.TextColor3 = Color3.fromRGB(255, 140, 205)
-toggleBtn.TextSize = 11
-toggleBtn.Active = true
-toggleBtn.Draggable = true
-Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(0, 6)
-
-local xmasMarkers = {}
-
-local function isPlayerDescendant(obj)
-    for _, plr in ipairs(p9X2m7K4:GetPlayers()) do
-        if plr.Character and obj:IsDescendantOf(plr.Character) then
-            return true
-        end
-    end
-    return false
-end
-
-local function isGiftObj(obj)
-    if not obj or not obj.Parent then return false end
-    if not (obj:IsA("Model") or obj:IsA("BasePart")) then return false end
-    if isPlayerDescendant(obj) then return false end
-    local n = obj.Name:lower()
-    if n:find("gifting", 1, true) then return false end
-    return n:find("gift", 1, true)
-        or n:find("present", 1, true)
-        or n:find("xmas", 1, true)
-        or n:find("christmas", 1, true)
-        or n:find("kado", 1, true)
-end
-
-clearGiftMarkers = function()
-    for _, item in ipairs(xmasMarkers) do
-        if item.hl then pcall(function() item.hl:Destroy() end) end
-        if item.bb then pcall(function() item.bb:Destroy() end) end
-    end
-    table.clear(xmasMarkers)
-end
-
-local function scanGifts()
-    clearGiftMarkers()
-    if scriptEnded or not pinkEnabled then
-        counterText.Text = "Kado Natal: 0"
-        return
-    end
-
-    local count = 0
-    for _, obj in ipairs(w4G7s3E1:GetDescendants()) do
-        if scriptEnded or not pinkEnabled then break end
-        if isGiftObj(obj) then
-            local anchor = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart", true)
-            if anchor then
-                count = count + 1
-                local hl = Instance.new("Highlight")
-                hl.Adornee = obj
-                hl.FillColor = Color3.fromRGB(255, 105, 195)
-                hl.OutlineColor = Color3.fromRGB(255, 230, 245)
-                hl.FillTransparency = 0.25
-                hl.OutlineTransparency = 0
-                hl.Parent = obj
-
-                local bb = Instance.new("BillboardGui")
-                bb.Adornee = anchor
-                bb.Size = UDim2.new(0, 110, 0, 28)
-                bb.StudsOffset = Vector3.new(0, 2.2, 0)
-                bb.AlwaysOnTop = true
-                bb.Parent = anchor
-
-                local lbl = Instance.new("TextLabel")
-                lbl.BackgroundTransparency = 1
-                lbl.Size = UDim2.new(1, 0, 1, 0)
-                lbl.Font = Enum.Font.GothamBold
-                lbl.Text = "KADO NATAL"
-                lbl.TextColor3 = Color3.fromRGB(255, 155, 215)
-                lbl.TextSize = 11
-                lbl.TextStrokeTransparency = 0.2
-                lbl.Parent = bb
-
-                table.insert(xmasMarkers, { hl = hl, bb = bb })
-            end
-        end
-    end
-    counterText.Text = "Kado Natal: " .. tostring(count)
-end
-
-local _, setVisualXmasToggle = nil, nil
-setXmasPinkState = function(state, syncMenu)
-    if scriptEnded then return end
-    pinkEnabled = state and true or false
-    counterBox.Visible = pinkEnabled
-    if pinkEnabled then
-        toggleBtn.Text = "Kado Pink: ON"
-        scanGifts()
-    else
-        toggleBtn.Text = "Kado Pink: OFF"
-        clearGiftMarkers()
-        counterText.Text = "Kado Natal: 0"
-    end
-    if syncMenu and type(setVisualXmasToggle) == "function" then
-        pcall(setVisualXmasToggle, pinkEnabled, true)
-    end
-end
-
-toggleBtn.MouseButton1Click:Connect(function()
-    if scriptEnded then return end
-    setXmasPinkState(not pinkEnabled, true)
-end)
-
-spawnLoop(function()
-    if pinkEnabled and not scriptEnded then
-        pcall(scanGifts)
-    end
-    task.wait(1.5)
-end)
-
 local sCols = {
     SURVIVOR = Color3.fromRGB(50, 255, 255),
     ONE_HIT = Color3.fromRGB(255, 220, 40),
@@ -2035,9 +1877,6 @@ t6R2j9M4(pVis, "Fullbright (Anti-Gelap)", function(sT)
         restoreDefaultLighting()
     end
 end)
-_, setVisualXmasToggle = t6R2j9M4(pVis, "Deteksi Kado Natal (Pink + Counter)", function(sT)
-    setXmasPinkState(sT, false)
-end, false)
 t6R2j9M4(pVis, "ESP Killer", function(sT) keEn = sT end)
 t6R2j9M4(pVis, "ESP Survivor (1 Hit / Hook / Downed)", function(sT) seEn = sT end)
 c5W1b7Q8(pVis, "Warna Badan Survivor (Normal)", sCols.SURVIVOR, function(cL) sCols.SURVIVOR = cL end)
