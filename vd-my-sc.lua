@@ -2306,4 +2306,166 @@ actBtn(pTp, "Teleport ke Killer", "TP KILLER", function()
     end
 end)
 
+-- ==========================================
+-- MODUL TERPISAH: KADO NATAL (PINK)
+-- ==========================================
+do
+    local box = Instance.new("Frame")
+    box.Name = "XmasCounterBox"
+    box.Parent = s1D6p9B2
+    box.BackgroundColor3 = Color3.fromRGB(25, 12, 26)
+    box.BackgroundTransparency = 0.15
+    box.Position = UDim2.new(0.5, -90, 0.09, 0)
+    box.Size = UDim2.new(0, 180, 0, 30)
+    box.Active = true
+    box.Draggable = true
+    box.ZIndex = 12
+    box.Visible = false
+    Instance.new("UICorner", box).CornerRadius = UDim.new(0, 8)
+
+    local stroke = Instance.new("UIStroke")
+    stroke.Color = Color3.fromRGB(255, 105, 195)
+    stroke.Thickness = 1.2
+    stroke.Parent = box
+
+    local label = Instance.new("TextLabel")
+    label.Parent = box
+    label.BackgroundTransparency = 1
+    label.Size = UDim2.new(1, 0, 1, 0)
+    label.Font = Enum.Font.GothamBold
+    label.Text = "Kado Natal: 0"
+    label.TextColor3 = Color3.fromRGB(255, 155, 215)
+    label.TextSize = 11
+    label.ZIndex = 13
+
+    local enabled = false
+    local scanning = false
+    local markers = {}
+
+    local function isPlayerDescendant(inst)
+        for _, plr in ipairs(p9X2m7K4:GetPlayers()) do
+            if plr.Character and inst:IsDescendantOf(plr.Character) then
+                return true
+            end
+        end
+        return false
+    end
+
+    local function isGiftObject(inst)
+        if not inst or not inst.Parent then return false end
+        if not (inst:IsA("Model") or inst:IsA("BasePart")) then return false end
+        if isPlayerDescendant(inst) then return false end
+        local low = inst.Name:lower()
+        if low:find("gifting", 1, true) then return false end
+        return low:find("gift", 1, true)
+            or low:find("present", 1, true)
+            or low:find("xmas", 1, true)
+            or low:find("christmas", 1, true)
+            or low:find("kado", 1, true)
+    end
+
+    local function clearMarkers()
+        for _, m in ipairs(markers) do
+            if m.hl then pcall(function() m.hl:Destroy() end) end
+            if m.bb then pcall(function() m.bb:Destroy() end) end
+        end
+        table.clear(markers)
+    end
+
+    local function scanGifts()
+        if scanning or scriptEnded then return end
+        scanning = true
+        pcall(function()
+            clearMarkers()
+            if not enabled then
+                label.Text = "Kado Natal: 0"
+                return
+            end
+
+            local count = 0
+            local step = 0
+            for _, inst in ipairs(w4G7s3E1:GetDescendants()) do
+                if scriptEnded or not enabled then
+                    clearMarkers()
+                    label.Text = "Kado Natal: 0"
+                    return
+                end
+                if isGiftObject(inst) then
+                    local part = inst:IsA("BasePart") and inst or inst:FindFirstChildWhichIsA("BasePart", true)
+                    if part then
+                        count = count + 1
+                        step = step + 1
+
+                        local hl = Instance.new("Highlight")
+                        hl.Name = "WaguriXmasGiftHL"
+                        hl.Adornee = inst
+                        hl.FillColor = Color3.fromRGB(255, 105, 195)
+                        hl.OutlineColor = Color3.fromRGB(255, 230, 245)
+                        hl.FillTransparency = 0.25
+                        hl.OutlineTransparency = 0
+                        hl.Parent = inst
+
+                        local bb = Instance.new("BillboardGui")
+                        bb.Name = "WaguriXmasGiftBB"
+                        bb.Adornee = part
+                        bb.Size = UDim2.new(0, 110, 0, 28)
+                        bb.StudsOffset = Vector3.new(0, 2.2, 0)
+                        bb.AlwaysOnTop = true
+                        bb.Parent = part
+
+                        local txt = Instance.new("TextLabel")
+                        txt.BackgroundTransparency = 1
+                        txt.Size = UDim2.new(1, 0, 1, 0)
+                        txt.Font = Enum.Font.GothamBold
+                        txt.Text = "KADO NATAL"
+                        txt.TextColor3 = Color3.fromRGB(255, 155, 215)
+                        txt.TextSize = 11
+                        txt.TextStrokeTransparency = 0.2
+                        txt.Parent = bb
+
+                        table.insert(markers, { hl = hl, bb = bb })
+                        if step % 12 == 0 then
+                            task.wait()
+                        end
+                    end
+                end
+            end
+
+            if enabled and not scriptEnded then
+                label.Text = "Kado Natal: " .. tostring(count)
+            end
+        end)
+        scanning = false
+    end
+
+    local function setEnabled(state)
+        enabled = state and true or false
+        box.Visible = enabled
+        if enabled then
+            task.spawn(scanGifts)
+        else
+            clearMarkers()
+            label.Text = "Kado Natal: 0"
+        end
+    end
+
+    local function destroyModule()
+        enabled = false
+        clearMarkers()
+        pcall(function() box:Destroy() end)
+    end
+
+    _G.WaguriXmasModule = {
+        SetEnabled = setEnabled,
+        Destroy = destroyModule
+    }
+
+    spawnLoop(function()
+        if enabled and not scanning then
+            scanGifts()
+        end
+        task.wait(2.0)
+    end)
+end
+
 print("waguri-hub v4.8 loaded!")
