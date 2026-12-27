@@ -1886,9 +1886,9 @@ c5W1b7Q8(pVis, "Warna Badan Survivor (Downed)", sCols.DOWNED, function(cL) sCols
 t6R2j9M4(pVis, "ESP Generator Progress (%)", function(sT) geEn = sT end)
 t6R2j9M4(pVis, "Boost FPS (Ringan & Anti-Drop)", function(sT) fpEn = sT; aBoost(sT) end)
 t6R2j9M4(pVis, "Kado Event Natal (Pink)", function(sT)
-    if _G.WaguriXmasModule and type(_G.WaguriXmasModule.SetEnabled) == "function" then
-        _G.WaguriXmasModule.SetEnabled(sT)
-    end
+	if type(_G.WaguriSetXmasPink) == "function" then
+		_G.WaguriSetXmasPink(sT)
+	end
 end, false)
 
 local function iBool(oB, nM)
@@ -2307,165 +2307,152 @@ actBtn(pTp, "Teleport ke Killer", "TP KILLER", function()
 end)
 
 -- ==========================================
--- MODUL TERPISAH: KADO NATAL (PINK)
+-- DETEKSI KADO NATAL (PINK + COUNTER)
 -- ==========================================
-do
-    local box = Instance.new("Frame")
-    box.Name = "XmasCounterBox"
-    box.Parent = s1D6p9B2
-    box.BackgroundColor3 = Color3.fromRGB(25, 12, 26)
-    box.BackgroundTransparency = 0.15
-    box.Position = UDim2.new(0.5, -90, 0.09, 0)
-    box.Size = UDim2.new(0, 180, 0, 30)
-    box.Active = true
-    box.Draggable = true
-    box.ZIndex = 12
-    box.Visible = false
-    Instance.new("UICorner", box).CornerRadius = UDim.new(0, 8)
+pcall(function()
+	local Players = game:GetService("Players")
+	local Workspace = game:GetService("Workspace")
+	local LocalPlayer = Players.LocalPlayer
 
-    local stroke = Instance.new("UIStroke")
-    stroke.Color = Color3.fromRGB(255, 105, 195)
-    stroke.Thickness = 1.2
-    stroke.Parent = box
+	local targetGui = (gethui and gethui()) or game:GetService("CoreGui")
+	if targetGui:FindFirstChild("WaguriXmasAddonGui") then
+		targetGui.WaguriXmasAddonGui:Destroy()
+	end
 
-    local label = Instance.new("TextLabel")
-    label.Parent = box
-    label.BackgroundTransparency = 1
-    label.Size = UDim2.new(1, 0, 1, 0)
-    label.Font = Enum.Font.GothamBold
-    label.Text = "Kado Natal: 0"
-    label.TextColor3 = Color3.fromRGB(255, 155, 215)
-    label.TextSize = 11
-    label.ZIndex = 13
+	local addonGui = Instance.new("ScreenGui")
+	addonGui.Name = "WaguriXmasAddonGui"
+	addonGui.ResetOnSpawn = false
+	addonGui.IgnoreGuiInset = true
+	addonGui.DisplayOrder = 1000000
+	addonGui.Parent = targetGui
 
-    local enabled = false
-    local scanning = false
-    local markers = {}
+	local counterBox = Instance.new("Frame")
+	counterBox.Name = "XmasCounterBox"
+	counterBox.Parent = addonGui
+	counterBox.BackgroundColor3 = Color3.fromRGB(25, 12, 26)
+	counterBox.BackgroundTransparency = 0.15
+	counterBox.Position = UDim2.new(0.5, -90, 0.09, 0)
+	counterBox.Size = UDim2.new(0, 180, 0, 30)
+	counterBox.Active = true
+	counterBox.Draggable = true
+	counterBox.Visible = false
+	Instance.new("UICorner", counterBox).CornerRadius = UDim.new(0, 8)
 
-    local function isPlayerDescendant(inst)
-        for _, plr in ipairs(p9X2m7K4:GetPlayers()) do
-            if plr.Character and inst:IsDescendantOf(plr.Character) then
-                return true
-            end
-        end
-        return false
-    end
+	local counterStroke = Instance.new("UIStroke")
+	counterStroke.Color = Color3.fromRGB(255, 105, 195)
+	counterStroke.Thickness = 1.2
+	counterStroke.Parent = counterBox
 
-    local function isGiftObject(inst)
-        if not inst or not inst.Parent then return false end
-        if not (inst:IsA("Model") or inst:IsA("BasePart")) then return false end
-        if isPlayerDescendant(inst) then return false end
-        local low = inst.Name:lower()
-        if low:find("gifting", 1, true) then return false end
-        return low:find("gift", 1, true)
-            or low:find("present", 1, true)
-            or low:find("xmas", 1, true)
-            or low:find("christmas", 1, true)
-            or low:find("kado", 1, true)
-    end
+	local counterText = Instance.new("TextLabel")
+	counterText.Parent = counterBox
+	counterText.BackgroundTransparency = 1
+	counterText.Size = UDim2.new(1, 0, 1, 0)
+	counterText.Font = Enum.Font.GothamBold
+	counterText.Text = "Kado Natal: 0"
+	counterText.TextColor3 = Color3.fromRGB(255, 155, 215)
+	counterText.TextSize = 11
 
-    local function clearMarkers()
-        for _, m in ipairs(markers) do
-            if m.hl then pcall(function() m.hl:Destroy() end) end
-            if m.bb then pcall(function() m.bb:Destroy() end) end
-        end
-        table.clear(markers)
-    end
+	local pinkEnabled = false
+	local markers = {}
 
-    local function scanGifts()
-        if scanning or scriptEnded then return end
-        scanning = true
-        pcall(function()
-            clearMarkers()
-            if not enabled then
-                label.Text = "Kado Natal: 0"
-                return
-            end
+	local function isPlayerDescendant(obj)
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if plr.Character and obj:IsDescendantOf(plr.Character) then
+				return true
+			end
+		end
+		if LocalPlayer and LocalPlayer.Character and obj:IsDescendantOf(LocalPlayer.Character) then
+			return true
+		end
+		return false
+	end
 
-            local count = 0
-            local step = 0
-            for _, inst in ipairs(w4G7s3E1:GetDescendants()) do
-                if scriptEnded or not enabled then
-                    clearMarkers()
-                    label.Text = "Kado Natal: 0"
-                    return
-                end
-                if isGiftObject(inst) then
-                    local part = inst:IsA("BasePart") and inst or inst:FindFirstChildWhichIsA("BasePart", true)
-                    if part then
-                        count = count + 1
-                        step = step + 1
+	local function isGiftObj(obj)
+		if not obj or not obj.Parent then return false end
+		if not (obj:IsA("Model") or obj:IsA("BasePart")) then return false end
+		if isPlayerDescendant(obj) then return false end
+		local n = obj.Name:lower()
+		if n:find("gifting", 1, true) then return false end
+		return n:find("gift", 1, true)
+			or n:find("present", 1, true)
+			or n:find("xmas", 1, true)
+			or n:find("christmas", 1, true)
+			or n:find("kado", 1, true)
+	end
 
-                        local hl = Instance.new("Highlight")
-                        hl.Name = "WaguriXmasGiftHL"
-                        hl.Adornee = inst
-                        hl.FillColor = Color3.fromRGB(255, 105, 195)
-                        hl.OutlineColor = Color3.fromRGB(255, 230, 245)
-                        hl.FillTransparency = 0.25
-                        hl.OutlineTransparency = 0
-                        hl.Parent = inst
+	local function clearGiftMarkers()
+		for _, item in ipairs(markers) do
+			if item.hl then pcall(function() item.hl:Destroy() end) end
+			if item.bb then pcall(function() item.bb:Destroy() end) end
+		end
+		table.clear(markers)
+	end
 
-                        local bb = Instance.new("BillboardGui")
-                        bb.Name = "WaguriXmasGiftBB"
-                        bb.Adornee = part
-                        bb.Size = UDim2.new(0, 110, 0, 28)
-                        bb.StudsOffset = Vector3.new(0, 2.2, 0)
-                        bb.AlwaysOnTop = true
-                        bb.Parent = part
+	local function scanGifts()
+		clearGiftMarkers()
+		if not pinkEnabled then
+			counterText.Text = "Kado Natal: 0"
+			return
+		end
 
-                        local txt = Instance.new("TextLabel")
-                        txt.BackgroundTransparency = 1
-                        txt.Size = UDim2.new(1, 0, 1, 0)
-                        txt.Font = Enum.Font.GothamBold
-                        txt.Text = "KADO NATAL"
-                        txt.TextColor3 = Color3.fromRGB(255, 155, 215)
-                        txt.TextSize = 11
-                        txt.TextStrokeTransparency = 0.2
-                        txt.Parent = bb
+		local count = 0
+		for _, obj in ipairs(Workspace:GetDescendants()) do
+			if not pinkEnabled then break end
+			if isGiftObj(obj) then
+				local anchor = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart", true)
+				if anchor then
+					count = count + 1
+					local hl = Instance.new("Highlight")
+					hl.Adornee = obj
+					hl.FillColor = Color3.fromRGB(255, 105, 195)
+					hl.OutlineColor = Color3.fromRGB(255, 230, 245)
+					hl.FillTransparency = 0.25
+					hl.OutlineTransparency = 0
+					hl.Parent = obj
 
-                        table.insert(markers, { hl = hl, bb = bb })
-                        if step % 12 == 0 then
-                            task.wait()
-                        end
-                    end
-                end
-            end
+					local bb = Instance.new("BillboardGui")
+					bb.Adornee = anchor
+					bb.Size = UDim2.new(0, 110, 0, 28)
+					bb.StudsOffset = Vector3.new(0, 2.2, 0)
+					bb.AlwaysOnTop = true
+					bb.Parent = anchor
 
-            if enabled and not scriptEnded then
-                label.Text = "Kado Natal: " .. tostring(count)
-            end
-        end)
-        scanning = false
-    end
+					local lbl = Instance.new("TextLabel")
+					lbl.BackgroundTransparency = 1
+					lbl.Size = UDim2.new(1, 0, 1, 0)
+					lbl.Font = Enum.Font.GothamBold
+					lbl.Text = "KADO NATAL"
+					lbl.TextColor3 = Color3.fromRGB(255, 155, 215)
+					lbl.TextSize = 11
+					lbl.TextStrokeTransparency = 0.2
+					lbl.Parent = bb
 
-    local function setEnabled(state)
-        enabled = state and true or false
-        box.Visible = enabled
-        if enabled then
-            task.spawn(scanGifts)
-        else
-            clearMarkers()
-            label.Text = "Kado Natal: 0"
-        end
-    end
+					table.insert(markers, { hl = hl, bb = bb })
+				end
+			end
+		end
+		counterText.Text = "Kado Natal: " .. tostring(count)
+	end
 
-    local function destroyModule()
-        enabled = false
-        clearMarkers()
-        pcall(function() box:Destroy() end)
-    end
+	_G.WaguriSetXmasPink = function(state)
+		pinkEnabled = state and true or false
+		counterBox.Visible = pinkEnabled
+		if pinkEnabled then
+			task.spawn(scanGifts)
+		else
+			clearGiftMarkers()
+			counterText.Text = "Kado Natal: 0"
+		end
+	end
 
-    _G.WaguriXmasModule = {
-        SetEnabled = setEnabled,
-        Destroy = destroyModule
-    }
-
-    spawnLoop(function()
-        if enabled and not scanning then
-            scanGifts()
-        end
-        task.wait(2.0)
-    end)
-end
+	task.spawn(function()
+		while addonGui.Parent do
+			if pinkEnabled then
+				pcall(scanGifts)
+			end
+			task.wait(1.5)
+		end
+	end)
+end)
 
 print("waguri-hub v4.8 loaded!")
