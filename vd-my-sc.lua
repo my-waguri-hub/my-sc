@@ -2353,7 +2353,25 @@ pcall(function()
 	counterText.TextSize = 11
 
 	local pinkEnabled = false
+	local scanning = false
 	local markers = {}
+	local trackedObjects = {}
+	local MAX_MARKERS = 25
+
+	local EXCLUDE_KEYWORDS = {
+		"tree", "pine", "spruce", "fir", "pohon",
+		"light", "lights", "string", "wire", "cable", "bulb", "garland", "rope", "lampu", "kabel",
+		"stocking", "sock", "kaos kaki",
+		"candy", "cane", "cookie", "ornament", "bauble", "bell", "wreath", "star", "topper",
+		"gifting", "giftshop", "gift_shop", "leaderboard", "stat", "gui", "button", "ui"
+	}
+
+	local GIFT_KEYWORDS = {
+		"giftbox", "gift_box", "gift-box",
+		"presentbox", "present_box", "present-box",
+		"xmasgift", "xmas_gift", "christmasgift", "christmas_gift",
+		"kado", "gift", "present"
+	}
 
 	local function isPlayerDescendant(obj)
 		for _, plr in ipairs(Players:GetPlayers()) do
@@ -2367,17 +2385,56 @@ pcall(function()
 		return false
 	end
 
-	local function isGiftObj(obj)
+	local function hasExcludedWord(lowName)
+		for _, word in ipairs(EXCLUDE_KEYWORDS) do
+			if lowName:find(word, 1, true) then
+				return true
+			end
+		end
+		return false
+	end
+
+	local function hasGiftWord(lowName)
+		for _, word in ipairs(GIFT_KEYWORDS) do
+			if lowName:find(word, 1, true) then
+				return true
+			end
+		end
+		return false
+	end
+
+	local function isInsideTrackedGift(obj)
+		local anc = obj.Parent
+		while anc and anc ~= Workspace do
+			if trackedObjects[anc] then
+				return true
+			end
+			anc = anc.Parent
+		end
+		return false
+	end
+
+	local function isValidGift(obj)
 		if not obj or not obj.Parent then return false end
 		if not (obj:IsA("Model") or obj:IsA("BasePart")) then return false end
+		if obj:IsA("Terrain") then return false end
 		if isPlayerDescendant(obj) then return false end
-		local n = obj.Name:lower()
-		if n:find("gifting", 1, true) then return false end
-		return n:find("gift", 1, true)
-			or n:find("present", 1, true)
-			or n:find("xmas", 1, true)
-			or n:find("christmas", 1, true)
-			or n:find("kado", 1, true)
+		if isInsideTrackedGift(obj) then return false end
+
+		local low = obj.Name:lower()
+		if hasExcludedWord(low) then return false end
+		if not hasGiftWord(low) then return false end
+
+		local anchor = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart", true)
+		if not anchor then return false end
+
+		-- Hindari part raksasa seperti lantai/dinding/pohon besar yang salah bernama
+		local sz = anchor.Size
+		if sz.X > 18 or sz.Y > 18 or sz.Z > 18 then
+			return false
+		end
+
+		return true
 	end
 
 	local function clearGiftMarkers()
@@ -2386,52 +2443,85 @@ pcall(function()
 			if item.bb then pcall(function() item.bb:Destroy() end) end
 		end
 		table.clear(markers)
+		table.clear(trackedObjects)
 	end
 
 	local function scanGifts()
-		clearGiftMarkers()
-		if not pinkEnabled then
-			counterText.Text = "Kado Natal: 0"
-			return
-		end
+		if scanning then return end
+		scanning = true
 
-		local count = 0
-		for _, obj in ipairs(Workspace:GetDescendants()) do
-			if not pinkEnabled then break end
-			if isGiftObj(obj) then
-				local anchor = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart", true)
-				if anchor then
-					count = count + 1
-					local hl = Instance.new("Highlight")
-					hl.Adornee = obj
-					hl.FillColor = Color3.fromRGB(255, 105, 195)
-					hl.OutlineColor = Color3.fromRGB(255, 230, 245)
-					hl.FillTransparency = 0.25
-					hl.OutlineTransparency = 0
-					hl.Parent = obj
+		pcall(function()
+			clearGiftMarkers()
+			if not pinkEnabled then
+				counterText.Text = "Kado Natal: 0"
+				scanning = false
+				return
+			end
 
-					local bb = Instance.new("BillboardGui")
-					bb.Adornee = anchor
-					bb.Size = UDim2.new(0, 110, 0, 28)
-					bb.StudsOffset = Vector3.new(0, 2.2, 0)
-					bb.AlwaysOnTop = true
-					bb.Parent = anchor
+			local count = 0
+			local checked = 0
+			local descendants = Workspace:GetDescendants()
 
-					local lbl = Instance.new("TextLabel")
-					lbl.BackgroundTransparency = 1
-					lbl.Size = UDim2.new(1, 0, 1, 0)
-					lbl.Font = Enum.Font.GothamBold
-					lbl.Text = "KADO NATAL"
-					lbl.TextColor3 = Color3.fromRGB(255, 155, 215)
-					lbl.TextSize = 11
-					lbl.TextStrokeTransparency = 0.2
-					lbl.Parent = bb
+			for _, obj in ipairs(descendants) do
+				if not pinkEnabled then
+					clearGiftMarkers()
+					counterText.Text = "Kado Natal: 0"
+					scanning = false
+					return
+				end
 
-					table.insert(markers, { hl = hl, bb = bb })
+				checked = checked + 1
+				if checked % 350 == 0 then
+					task.wait()
+				end
+
+				if isValidGift(obj) then
+					local anchor = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart", true)
+					if anchor then
+						count = count + 1
+						trackedObjects[obj] = true
+
+						if #markers < MAX_MARKERS then
+							local hl = Instance.new("Highlight")
+							hl.Name = "WaguriXmasGiftHL"
+							hl.Adornee = obj
+							hl.FillColor = Color3.fromRGB(255, 105, 195)
+							hl.OutlineColor = Color3.fromRGB(255, 230, 245)
+							hl.FillTransparency = 0.28
+							hl.OutlineTransparency = 0
+							hl.Parent = obj
+
+							local bb = Instance.new("BillboardGui")
+							bb.Name = "WaguriXmasGiftBB"
+							bb.Adornee = anchor
+							bb.Size = UDim2.new(0, 96, 0, 22)
+							bb.StudsOffset = Vector3.new(0, 2.0, 0)
+							bb.AlwaysOnTop = true
+							bb.MaxDistance = 140
+							bb.Parent = anchor
+
+							local lbl = Instance.new("TextLabel")
+							lbl.BackgroundTransparency = 1
+							lbl.Size = UDim2.new(1, 0, 1, 0)
+							lbl.Font = Enum.Font.GothamBold
+							lbl.Text = "KADO NATAL"
+							lbl.TextColor3 = Color3.fromRGB(255, 155, 215)
+							lbl.TextSize = 10
+							lbl.TextStrokeTransparency = 0.2
+							lbl.Parent = bb
+
+							table.insert(markers, { hl = hl, bb = bb })
+						end
+					end
 				end
 			end
-		end
-		counterText.Text = "Kado Natal: " .. tostring(count)
+
+			if pinkEnabled then
+				counterText.Text = "Kado Natal: " .. tostring(count)
+			end
+		end)
+
+		scanning = false
 	end
 
 	_G.WaguriSetXmasPink = function(state)
@@ -2447,12 +2537,12 @@ pcall(function()
 
 	task.spawn(function()
 		while addonGui.Parent do
-			if pinkEnabled then
+			if pinkEnabled and not scanning then
 				pcall(scanGifts)
 			end
-			task.wait(1.5)
+			task.wait(3.0)
 		end
 	end)
 end)
-
+		
 print("waguri-hub v4.8 loaded!")
