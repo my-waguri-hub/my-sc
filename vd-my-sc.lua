@@ -2301,4 +2301,166 @@ actBtn(pTp, "Teleport ke Killer", "TP KILLER", function()
     end
 end)
 
+-- ==========================================
+-- ADDON RINGAN: DETEKSI KADO NATAL (PINK + COUNTER)
+-- ==========================================
+pcall(function()
+	local Players = game:GetService("Players")
+	local Workspace = game:GetService("Workspace")
+	local LocalPlayer = Players.LocalPlayer
+
+	local targetGui = (gethui and gethui()) or game:GetService("CoreGui")
+	if targetGui:FindFirstChild("WaguriXmasAddonGui") then
+		targetGui.WaguriXmasAddonGui:Destroy()
+	end
+
+	local addonGui = Instance.new("ScreenGui")
+	addonGui.Name = "WaguriXmasAddonGui"
+	addonGui.ResetOnSpawn = false
+	addonGui.IgnoreGuiInset = true
+	addonGui.DisplayOrder = 1000000
+	addonGui.Parent = targetGui
+
+	local counterBox = Instance.new("Frame")
+	counterBox.Name = "XmasCounterBox"
+	counterBox.Parent = addonGui
+	counterBox.BackgroundColor3 = Color3.fromRGB(25, 12, 26)
+	counterBox.BackgroundTransparency = 0.15
+	counterBox.Position = UDim2.new(0.5, -90, 0.09, 0)
+	counterBox.Size = UDim2.new(0, 180, 0, 30)
+	counterBox.Active = true
+	counterBox.Draggable = true
+	counterBox.Visible = false
+	Instance.new("UICorner", counterBox).CornerRadius = UDim.new(0, 8)
+
+	local counterStroke = Instance.new("UIStroke")
+	counterStroke.Color = Color3.fromRGB(255, 105, 195)
+	counterStroke.Thickness = 1.2
+	counterStroke.Parent = counterBox
+
+	local counterText = Instance.new("TextLabel")
+	counterText.Parent = counterBox
+	counterText.BackgroundTransparency = 1
+	counterText.Size = UDim2.new(1, 0, 1, 0)
+	counterText.Font = Enum.Font.GothamBold
+	counterText.Text = "Kado Natal: 0"
+	counterText.TextColor3 = Color3.fromRGB(255, 155, 215)
+	counterText.TextSize = 11
+
+	local toggleBtn = Instance.new("TextButton")
+	toggleBtn.Name = "XmasQuickToggle"
+	toggleBtn.Parent = addonGui
+	toggleBtn.BackgroundColor3 = Color3.fromRGB(45, 20, 45)
+	toggleBtn.Position = UDim2.new(0.04, 0, 0.30, 0)
+	toggleBtn.Size = UDim2.new(0, 118, 0, 28)
+	toggleBtn.Font = Enum.Font.GothamBold
+	toggleBtn.Text = "Kado Pink: OFF"
+	toggleBtn.TextColor3 = Color3.fromRGB(255, 140, 205)
+	toggleBtn.TextSize = 11
+	toggleBtn.Active = true
+	toggleBtn.Draggable = true
+	Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(0, 6)
+
+	local pinkEnabled = false
+	local markers = {}
+
+	local function isPlayerDescendant(obj)
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if plr.Character and obj:IsDescendantOf(plr.Character) then
+				return true
+			end
+		end
+		return false
+	end
+
+	local function isGiftObj(obj)
+		if not obj or not obj.Parent then return false end
+		if not (obj:IsA("Model") or obj:IsA("BasePart")) then return false end
+		if isPlayerDescendant(obj) then return false end
+		local n = obj.Name:lower()
+		if n:find("gifting", 1, true) then return false end
+		return n:find("gift", 1, true)
+			or n:find("present", 1, true)
+			or n:find("xmas", 1, true)
+			or n:find("christmas", 1, true)
+			or n:find("kado", 1, true)
+	end
+
+	local function clearGiftMarkers()
+		for _, item in ipairs(markers) do
+			if item.hl then pcall(function() item.hl:Destroy() end) end
+			if item.bb then pcall(function() item.bb:Destroy() end) end
+		end
+		table.clear(markers)
+	end
+
+	local function scanGifts()
+		clearGiftMarkers()
+		if not pinkEnabled then
+			counterText.Text = "Kado Natal: 0"
+			return
+		end
+
+		local count = 0
+		for _, obj in ipairs(Workspace:GetDescendants()) do
+			if not pinkEnabled then break end
+			if isGiftObj(obj) then
+				local anchor = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart", true)
+				if anchor then
+					count = count + 1
+					local hl = Instance.new("Highlight")
+					hl.Adornee = obj
+					hl.FillColor = Color3.fromRGB(255, 105, 195)
+					hl.OutlineColor = Color3.fromRGB(255, 230, 245)
+					hl.FillTransparency = 0.25
+					hl.OutlineTransparency = 0
+					hl.Parent = obj
+
+					local bb = Instance.new("BillboardGui")
+					bb.Adornee = anchor
+					bb.Size = UDim2.new(0, 110, 0, 28)
+					bb.StudsOffset = Vector3.new(0, 2.2, 0)
+					bb.AlwaysOnTop = true
+					bb.Parent = anchor
+
+					local lbl = Instance.new("TextLabel")
+					lbl.BackgroundTransparency = 1
+					lbl.Size = UDim2.new(1, 0, 1, 0)
+					lbl.Font = Enum.Font.GothamBold
+					lbl.Text = "KADO NATAL"
+					lbl.TextColor3 = Color3.fromRGB(255, 155, 215)
+					lbl.TextSize = 11
+					lbl.TextStrokeTransparency = 0.2
+					lbl.Parent = bb
+
+					table.insert(markers, { hl = hl, bb = bb })
+				end
+			end
+		end
+		counterText.Text = "Kado Natal: " .. tostring(count)
+	end
+
+	toggleBtn.MouseButton1Click:Connect(function()
+		pinkEnabled = not pinkEnabled
+		counterBox.Visible = pinkEnabled
+		if pinkEnabled then
+			toggleBtn.Text = "Kado Pink: ON"
+			scanGifts()
+		else
+			toggleBtn.Text = "Kado Pink: OFF"
+			clearGiftMarkers()
+			counterText.Text = "Kado Natal: 0"
+		end
+	end)
+
+	task.spawn(function()
+		while addonGui.Parent do
+			if pinkEnabled then
+				pcall(scanGifts)
+			end
+			task.wait(1.5)
+		end
+	end)
+end)
+
 print("waguri-hub v4.8 loaded!")
