@@ -1,11 +1,12 @@
 -- ==========================================
--- ADDON MANDIRI: DBD SKILL CHECK SOUND TRACK
+-- ADDON MANDIRI V2: DBD SOUND TRACK + ON/OFF
 -- ==========================================
 pcall(function()
 	local Players = game:GetService("Players")
 	local RunService = game:GetService("RunService")
 	local UserInputService = game:GetService("UserInputService")
 	local SoundService = game:GetService("SoundService")
+	local CoreGui = game:GetService("CoreGui")
 
 	local LocalPlayer = Players.LocalPlayer
 	if not LocalPlayer then
@@ -20,7 +21,11 @@ pcall(function()
 	local hitSoundId = nil
 	local startSound = nil
 	local hitSound = nil
-	local mutedSounds = {}
+
+	-- Simpan volume asli sound bawaan: [SoundInstance] = originalVolume
+	local savedVolumes = {}
+	-- Simpan sound yang sempat berbunyi tepat saat skill check muncul agar bisa direndam
+	local activeCheckSounds = {}
 	local wasCheckVisible = false
 	local lastHitTime = 0
 
@@ -57,7 +62,7 @@ pcall(function()
 		if ok and asset then
 			return asset
 		end
-		warn("[DBD Sound] Gagal mengunduh/memuat: " .. tostring(fileName))
+		warn("[DBD Sound] Gagal memuat audio: " .. tostring(fileName))
 		return nil
 	end
 
@@ -73,7 +78,7 @@ pcall(function()
 			local s = Instance.new("Sound")
 			s.Name = "WaguriDBDCheckStart"
 			s.SoundId = startSoundId
-			s.Volume = 1.2
+			s.Volume = 1.35
 			s.Parent = SoundService
 			startSound = s
 		end
@@ -82,7 +87,7 @@ pcall(function()
 			local s = Instance.new("Sound")
 			s.Name = "WaguriDBDGreatSkillCheck"
 			s.SoundId = hitSoundId
-			s.Volume = 1.35
+			s.Volume = 1.5
 			s.Parent = SoundService
 			hitSound = s
 		end
@@ -115,37 +120,63 @@ pcall(function()
 		end
 	end
 
-	local function isGameSkillCheckSound(obj)
-		if not obj or not obj:IsA("Sound") then return false end
-		if obj == startSound or obj == hitSound then return false end
+	local function isOurSound(obj)
+		return obj == startSound or obj == hitSound
+	end
+
+	local function isSkillCheckRelatedSound(obj)
+		if not obj or not obj:IsA("Sound") or isOurSound(obj) then
+			return false
+		end
 		local n = obj.Name:lower()
-		if n:find("skillcheck") or n:find("skill_check") or n:find("skill-check") or n:find("check") or n:find("great") or n:find("good") then
-			local full = obj:GetFullName():lower()
-			if full:find("skill") or full:find("check") or full:find("gen") or full:find("survivor") or full:find("playergui") then
+		local full = obj:GetFullName():lower()
+		if n:find("skillcheck") or n:find("skill_check") or n:find("skill-check")
+			or n:find("check") or n:find("great") or n:find("good") or n:find("alert") or n:find("tick") then
+			if full:find("skill") or full:find("check") or full:find("gen") or full:find("survivor") or full:find("playergui") or full:find("ui") then
 				return true
 			end
 		end
 		return false
 	end
 
-	local function setGameSoundsMuted(state)
-		if state then
-			for _, d in ipairs(game:GetDescendants()) do
-				if isGameSkillCheckSound(d) and not mutedSounds[d] then
-					pcall(function()
-						mutedSounds[d] = d.Volume
-						d.Volume = 0
-					end)
-				end
-			end
-		else
-			for snd, vol in pairs(mutedSounds) do
-				if snd and snd.Parent then
-					pcall(function() snd.Volume = vol end)
-				end
-			end
-			table.clear(mutedSounds)
+	local function lowerSoundVolume(snd, targetVol)
+		if not snd or not snd.Parent or not snd:IsA("Sound") or isOurSound(snd) then
+			return
 		end
+		pcall(function()
+			if savedVolumes[snd] == nil then
+				savedVolumes[snd] = snd.Volume
+			end
+			local baseVol = savedVolumes[snd] or snd.Volume
+			snd.Volume = math.min(baseVol, targetVol)
+		end)
+	end
+
+	-- Kecilkan suara skill check bawaan & suara singkat yang memutar saat skill check muncul
+	local function dampenSkillCheckSounds(duringCheckPopup)
+		for _, d in ipairs(game:GetDescendants()) do
+			if d:IsA("Sound") and not isOurSound(d) then
+				if isSkillCheckRelatedSound(d) then
+					lowerSoundVolume(d, 0.02)
+				elseif duringCheckPopup and d.IsPlaying and d.TimeLength > 0 and d.TimeLength <= 4.5 then
+					-- Suara efek pendek yang sedang berbunyi persis saat skill check muncul
+					activeCheckSounds[d] = true
+					lowerSoundVolume(d, 0.05)
+				end
+			end
+		end
+	end
+
+	local function restoreAllSounds()
+		for snd, origVol in pairs(savedVolumes) do
+			if snd and snd.Parent then
+				pcall(function()
+					snd.Volume = origVol
+				end)
+			end
+		end
+		table.clear(savedVolumes)
+		table.clear(activeCheckSounds)
 	end
 
 	local function isSurvivor()
@@ -157,25 +188,70 @@ pcall(function()
 		return tName:find("survivor") ~= nil
 	end
 
-	-- Muat audio sejak awal di background
+	-- UI Tombol ON/OFF kecil untuk tes langsung di layar
+	local guiParent = (type(gethui) == "function" and gethui()) or CoreGui
+	if guiParent:FindFirstChild("WaguriSoundTrackTestGui") then
+		guiParent.WaguriSoundTrackTestGui:Destroy()
+	end
+
+	local testGui = Instance.new("ScreenGui")
+	testGui.Name = "WaguriSoundTrackTestGui"
+	testGui.ResetOnSpawn = false
+	testGui.DisplayOrder = 1000001
+	testGui.Parent = guiParent
+
+	local toggleBtn = Instance.new("TextButton")
+	toggleBtn.Name = "SoundTrackToggleBtn"
+	toggleBtn.Parent = testGui
+	toggleBtn.Size = UDim2.new(0, 132, 0, 34)
+	toggleBtn.Position = UDim2.new(0.5, -66, 0.14, 0)
+	toggleBtn.BackgroundColor3 = Color3.fromRGB(25, 65, 35)
+	toggleBtn.TextColor3 = Color3.fromRGB(120, 255, 140)
+	toggleBtn.Font = Enum.Font.GothamBold
+	toggleBtn.TextSize = 12
+	toggleBtn.Text = "Sound Track: ON"
+	toggleBtn.Active = true
+	toggleBtn.Draggable = true
+	Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(0, 8)
+
+	local function setSoundTrackState(newState)
+		enabled = newState and true or false
+		if enabled then
+			toggleBtn.Text = "Sound Track: ON"
+			toggleBtn.TextColor3 = Color3.fromRGB(120, 255, 140)
+			toggleBtn.BackgroundColor3 = Color3.fromRGB(25, 65, 35)
+			task.spawn(function()
+				ensureSounds()
+				if enabled then
+					dampenSkillCheckSounds(false)
+				end
+			end)
+		else
+			toggleBtn.Text = "Sound Track: OFF"
+			toggleBtn.TextColor3 = Color3.fromRGB(255, 110, 110)
+			toggleBtn.BackgroundColor3 = Color3.fromRGB(45, 22, 26)
+			restoreAllSounds()
+		end
+	end
+
+	toggleBtn.MouseButton1Click:Connect(function()
+		setSoundTrackState(not enabled)
+	end)
+
+	-- Preload audio di awal
 	task.spawn(function()
 		ensureSounds()
 		if enabled then
-			setGameSoundsMuted(true)
+			dampenSkillCheckSounds(false)
 		end
 	end)
 
-	-- Cegah suara bawaan muncul belakangan saat skill check
+	-- Rendam otomatis sound baru yang muncul saat fitur aktif
 	game.DescendantAdded:Connect(function(d)
 		if not enabled then return end
-		if d:IsA("Sound") and isGameSkillCheckSound(d) then
-			pcall(function()
-				if not mutedSounds[d] then
-					mutedSounds[d] = d.Volume
-				end
-				d.Volume = 0
-				d:Stop()
-			end)
+		if d:IsA("Sound") and isSkillCheckRelatedSound(d) then
+			lowerSoundVolume(d, 0.02)
+			pcall(function() d:Stop() end)
 			local low = d.Name:lower()
 			if low:find("start") or low:find("appear") or low:find("alert") then
 				playStart()
@@ -185,7 +261,7 @@ pcall(function()
 		end
 	end)
 
-	-- Deteksi saat menekan skill check (Space / Touch / Klik)
+	-- Saat tombol/layar ditekan saat skill check muncul
 	UserInputService.InputBegan:Connect(function(input)
 		if not enabled or not isSurvivor() then return end
 		if wasCheckVisible and (
@@ -193,11 +269,12 @@ pcall(function()
 			input.UserInputType == Enum.UserInputType.Touch or
 			input.UserInputType == Enum.UserInputType.MouseButton1
 		) then
+			dampenSkillCheckSounds(true)
 			playHit()
 		end
 	end)
 
-	-- Deteksi kemunculan skill check
+	-- Pantau kemunculan SkillCheckPromptGui.Check
 	RunService.Heartbeat:Connect(function()
 		if not enabled then
 			wasCheckVisible = false
@@ -210,28 +287,31 @@ pcall(function()
 		local visibleNow = isSurvivor() and check ~= nil and check.Visible == true and check.Parent ~= nil
 
 		if visibleNow and not wasCheckVisible then
-			setGameSoundsMuted(true)
+			dampenSkillCheckSounds(true)
 			playStart()
+		elseif visibleNow then
+			-- Jaga agar sound bawaan skill check tetap kecil selama prompt terbuka
+			for snd, _ in pairs(activeCheckSounds) do
+				if snd and snd.Parent then
+					lowerSoundVolume(snd, 0.05)
+				end
+			end
+		elseif not visibleNow and wasCheckVisible then
+			-- Kembalikan sound efek non-skillcheck yang sempat dikecilkan setelah skill check selesai
+			for snd, origVol in pairs(savedVolumes) do
+				if activeCheckSounds[snd] and snd and snd.Parent then
+					pcall(function() snd.Volume = origVol end)
+					savedVolumes[snd] = nil
+					activeCheckSounds[snd] = nil
+				end
+			end
 		end
+
 		wasCheckVisible = visibleNow
 	end)
 
-	-- API global untuk toggle ON/OFF dan dipanggil saat skill check ditekan
-	_G.WaguriSetSoundTrack = function(state)
-		enabled = state and true or false
-		if enabled then
-			task.spawn(function()
-				ensureSounds()
-				if enabled then setGameSoundsMuted(true) end
-			end)
-		else
-			setGameSoundsMuted(false)
-		end
-	end
+	_G.WaguriSetSoundTrack = setSoundTrackState
+	_G.WaguriPlayDbdHitSound = playHit
 
-	_G.WaguriPlayDbdHitSound = function()
-		playHit()
-	end
-
-	print("[Addon] DBD Sound Track aktif!")
+	print("[Addon V2] DBD Sound Track + Tombol ON/OFF siap dites!")
 end)
