@@ -1,5 +1,5 @@
 -- ==========================================
--- ADDON MANDIRI: DBD SKILL CHECK SOUND TRACK
+-- ADDON MANDIRI: DBD SKILL CHECK SOUND TRACK.
 -- ==========================================
 pcall(function()
 	local Players = game:GetService("Players")
