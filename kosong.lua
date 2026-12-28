@@ -14,6 +14,8 @@ local w4G7s3E1 = _0a1B2c3D:GetService("Workspace")
 local e9H2t5R8 = _0a1B2c3D:GetService("ReplicatedStorage")
 local m1Y6c4L0 = _0a1B2c3D:GetService("MarketplaceService")
 local tw7S2p9K = _0a1B2c3D:GetService("TweenService")
+local g9Q4x1M8 = _0a1B2c3D:GetService("GuiService")
+local sd1K8m3P = _0a1B2c3D:GetService("SoundService")
 
 local d7Q3z9X5 = p9X2m7K4.LocalPlayer
 if not d7Q3z9X5 then
@@ -35,6 +37,9 @@ end)
 local u8R3k7M1 = "https://raw.githubusercontent.com/my-waguri-hub/my-sc/refs/heads/main/Waguri%20Hub%20Neon%20Cyberpunk.png"
 local f4Y9p2W6 = "rbxassetid://1000753187"
 local c6T1x8J4 = "waguri-hub"
+
+local DBD_START_SOUND_URL = "https://raw.githubusercontent.com/my-waguri-hub/my-sc/refs/heads/main/dbd_check_start.mp3"
+local DBD_HIT_SOUND_URL = "https://raw.githubusercontent.com/my-waguri-hub/my-sc/refs/heads/main/dbd-great-skill-check-skillcheck.mp3"
 
 local scriptEnded = false
 local activeConnections = {}
@@ -68,34 +73,170 @@ local function isPostEffectClass(inst)
         or inst:IsA("ColorCorrectionEffect")
 end
 
-local function f9L2v5S7()
-    if getcustomasset and (request or http_request or (syn and syn.request) or _0a1B2c3D.HttpGet) then
-        local o1, a2 = pcall(function()
-            local b3 = nil
-            local q4 = request or http_request or (syn and syn.request)
-            if type(q4) == "function" then
-                local r5 = q4({ Url = u8R3k7M1, Method = "GET" })
-                b3 = r5 and (r5.Body or r5.body)
+local function downloadRemoteAsset(url, fileName)
+    if getcustomasset and type(writefile) == "function" and (request or http_request or (syn and syn.request) or _0a1B2c3D.HttpGet) then
+        local ok, assetId = pcall(function()
+            local body = nil
+            local reqFn = request or http_request or (syn and syn.request)
+            if type(reqFn) == "function" then
+                local resp = reqFn({ Url = url, Method = "GET" })
+                body = resp and (resp.Body or resp.body)
             elseif _0a1B2c3D.HttpGet then
-                b3 = _0a1B2c3D:HttpGet(u8R3k7M1)
+                body = _0a1B2c3D:HttpGet(url)
             end
-            if type(b3) == "string" and #b3 > 0 then
-                local n6 = "waguri_custom_logo.jpg"
-                if type(writefile) == "function" then
-                    writefile(n6, b3)
-                    return getcustomasset(n6)
-                end
+            if type(body) == "string" and #body > 0 then
+                writefile(fileName, body)
+                return getcustomasset(fileName)
             end
             return nil
         end)
-        if o1 and a2 then
-            return a2
+        if ok and assetId then
+            return assetId
         end
     end
-    return f4Y9p2W6
+    return nil
+end
+
+local function f9L2v5S7()
+    local customLogo = downloadRemoteAsset(u8R3k7M1, "waguri_custom_logo.jpg")
+    return customLogo or f4Y9p2W6
 end
 
 local g5M9c3K8 = f9L2v5S7()
+
+-- ==========================================
+-- DBD SKILL CHECK SOUND TRACK SYSTEM
+-- ==========================================
+local soundTrackEnabled = false
+local dbdStartSoundId = nil
+local dbdHitSoundId = nil
+local dbdStartSoundObj = nil
+local dbdHitSoundObj = nil
+local mutedDefaultSounds = {}
+local lastSkillCheckActive = false
+local lastSkillCheckHitPlayedAt = 0
+
+local function ensureDbdSoundAssets()
+    if not dbdStartSoundId then
+        dbdStartSoundId = downloadRemoteAsset(DBD_START_SOUND_URL, "waguri_dbd_check_start.mp3")
+    end
+    if not dbdHitSoundId then
+        dbdHitSoundId = downloadRemoteAsset(DBD_HIT_SOUND_URL, "waguri_dbd_great_skill_check.mp3")
+    end
+end
+
+local function ensureDbdSoundPlayers()
+    ensureDbdSoundAssets()
+    local parentContainer = sd1K8m3P
+    if not dbdStartSoundObj and dbdStartSoundId then
+        local s1 = Instance.new("Sound")
+        s1.Name = "WaguriDBDCheckStart"
+        s1.SoundId = dbdStartSoundId
+        s1.Volume = 1.2
+        s1.Parent = parentContainer
+        dbdStartSoundObj = s1
+    end
+    if not dbdHitSoundObj and dbdHitSoundId then
+        local s2 = Instance.new("Sound")
+        s2.Name = "WaguriDBDGreatSkillCheck"
+        s2.SoundId = dbdHitSoundId
+        s2.Volume = 1.35
+        s2.Parent = parentContainer
+        dbdHitSoundObj = s2
+    end
+end
+
+local function playDbdStartSound()
+    if scriptEnded or not soundTrackEnabled then return end
+    ensureDbdSoundPlayers()
+    if dbdStartSoundObj then
+        pcall(function()
+            dbdStartSoundObj:Stop()
+            dbdStartSoundObj.TimePosition = 0
+            dbdStartSoundObj:Play()
+        end)
+    end
+end
+
+local function playDbdHitSound()
+    if scriptEnded or not soundTrackEnabled then return end
+    local now = os.clock()
+    if (now - lastSkillCheckHitPlayedAt) < 0.12 then return end
+    lastSkillCheckHitPlayedAt = now
+    ensureDbdSoundPlayers()
+    if dbdHitSoundObj then
+        pcall(function()
+            dbdHitSoundObj:Stop()
+            dbdHitSoundObj.TimePosition = 0
+            dbdHitSoundObj:Play()
+        end)
+    end
+end
+
+local function isDefaultSkillCheckSound(snd)
+    if not snd or not snd:IsA("Sound") then return false end
+    if snd == dbdStartSoundObj or snd == dbdHitSoundObj then return false end
+    local n = snd.Name:lower()
+    if n:find("skillcheck") or n:find("skill_check") or n:find("skill-check") or n:find("check") or n:find("great") or n:find("good") then
+        local anc = snd:GetFullName():lower()
+        if anc:find("skill") or anc:find("check") or anc:find("generator") or anc:find("gen") or anc:find("survivor") or anc:find("playergui") then
+            return true
+        end
+    end
+    return false
+end
+
+local function muteOrRestoreDefaultSounds(shouldMute)
+    if shouldMute then
+        for _, inst in ipairs(_0a1B2c3D:GetDescendants()) do
+            if isDefaultSkillCheckSound(inst) and not mutedDefaultSounds[inst] then
+                pcall(function()
+                    mutedDefaultSounds[inst] = inst.Volume
+                    inst.Volume = 0
+                end)
+            end
+        end
+    else
+        for snd, origVol in pairs(mutedDefaultSounds) do
+            if snd and snd.Parent then
+                pcall(function()
+                    snd.Volume = origVol
+                end)
+            end
+        end
+        table.clear(mutedDefaultSounds)
+    end
+end
+
+local function cleanupDbdSounds()
+    muteOrRestoreDefaultSounds(false)
+    if dbdStartSoundObj then
+        pcall(function() dbdStartSoundObj:Destroy() end)
+        dbdStartSoundObj = nil
+    end
+    if dbdHitSoundObj then
+        pcall(function() dbdHitSoundObj:Destroy() end)
+        dbdHitSoundObj = nil
+    end
+end
+
+trackConn(_0a1B2c3D.DescendantAdded:Connect(function(inst)
+    if scriptEnded or not soundTrackEnabled then return end
+    if inst:IsA("Sound") and isDefaultSkillCheckSound(inst) then
+        pcall(function()
+            if not mutedDefaultSounds[inst] then
+                mutedDefaultSounds[inst] = inst.Volume
+            end
+            inst.Volume = 0
+            inst:Stop()
+        end)
+        if inst.Name:lower():find("start") or inst.Name:lower():find("appear") or inst.Name:lower():find("alert") then
+            playDbdStartSound()
+        elseif inst.Name:lower():find("great") or inst.Name:lower():find("hit") or inst.Name:lower():find("success") then
+            playDbdHitSound()
+        end
+    end
+end))
 
 local s1D6p9B2 = Instance.new("ScreenGui")
 s1D6p9B2.Name = "WaguriHubCompleteUI"
@@ -401,9 +542,14 @@ x9B2z7J5.TextColor3 = Color3.fromRGB(255, 255, 255)
 x9B2z7J5.TextSize = 12
 Instance.new("UICorner", x9B2z7J5).CornerRadius = UDim.new(1, 0)
 
+local autoSkillCheckEnabled = false
+
 local function endEntireScript()
     if scriptEnded then return end
     scriptEnded = true
+    autoSkillCheckEnabled = false
+    soundTrackEnabled = false
+    cleanupDbdSounds()
     for _, conn in ipairs(activeConnections) do
         pcall(function() conn:Disconnect() end)
     end
@@ -599,7 +745,7 @@ end
 
 local pInfo = p3Z8q2K6("Info", 480)
 local pMain = p3Z8q2K6("Main", 660)
-local pSurv = p3Z8q2K6("Survivor", 480)
+local pSurv = p3Z8q2K6("Survivor", 560)
 local pVis = p3Z8q2K6("Visual", 920)
 local pCross = p3Z8q2K6("Crosshair", 680)
 local pKill = p3Z8q2K6("Killer", 300)
@@ -1251,6 +1397,123 @@ local function sInj(cH, rT, hM)
     hJmp(true)
 end
 
+-- ==========================================
+-- AUTO SKILL CHECK (PERFECT) + DBD SOUND OVERRIDE
+-- ==========================================
+local ASC_TouchID = 8822
+local ASC_ActionPath = "Survivor-mob.Controls.action.check"
+local ASC_IsProcessingHit = false
+local ASC_StartOffset = 102
+local ASC_EndOffset = 116
+
+local function ascIsSurvivor()
+    local team = d7Q3z9X5.Team
+    local teamName = team and team.Name:lower() or ""
+    if teamName:find("killer") or teamName:find("spectator") or teamName:find("lobby") or teamName == "" then
+        return false
+    end
+    return teamName:find("survivor") ~= nil
+end
+
+local function ascGetActionTarget()
+    local pG = d7Q3z9X5:FindFirstChild("PlayerGui")
+    if not pG then return nil end
+    local current = pG
+    for segment in string.gmatch(ASC_ActionPath, "[^%.]+") do
+        current = current and current:FindFirstChild(segment)
+    end
+    return current
+end
+
+local function ascTriggerPerfectHit()
+    local b = ascGetActionTarget()
+    if b and b:IsA("GuiObject") then
+        local p, s, i = b.AbsolutePosition, b.AbsoluteSize, g9Q4x1M8:GetGuiInset()
+        local cx, cy = p.X + (s.X / 2) + i.X, p.Y + (s.Y / 2) + i.Y
+        pcall(function()
+            v6K1d8F3:SendTouchEvent(ASC_TouchID, 0, cx, cy)
+            task.wait(0.002)
+            v6K1d8F3:SendTouchEvent(ASC_TouchID, 2, cx, cy)
+        end)
+    else
+        pcall(function()
+            v6K1d8F3:SendKeyEvent(true, Enum.KeyCode.Space, false, _0a1B2c3D)
+            task.wait(0.002)
+            v6K1d8F3:SendKeyEvent(false, Enum.KeyCode.Space, false, _0a1B2c3D)
+        end)
+    end
+    playDbdHitSound()
+end
+
+trackConn(u2P7j5B9.InputBegan:Connect(function(iP, gP)
+    if scriptEnded or not soundTrackEnabled or not ascIsSurvivor() then return end
+    if lastSkillCheckActive and (iP.KeyCode == Enum.KeyCode.Space or iP.UserInputType == Enum.UserInputType.Touch or iP.UserInputType == Enum.UserInputType.MouseButton1) then
+        playDbdHitSound()
+    end
+end))
+
+trackConn(r5T8n2Q6.Heartbeat:Connect(function()
+    if scriptEnded then
+        ASC_IsProcessingHit = false
+        lastSkillCheckActive = false
+        return
+    end
+
+    local isSurv = ascIsSurvivor()
+    local pG = d7Q3z9X5:FindFirstChild("PlayerGui")
+    local prompt = pG and pG:FindFirstChild("SkillCheckPromptGui")
+    local check = prompt and prompt:FindFirstChild("Check")
+    local isCheckVisible = isSurv and check ~= nil and check.Visible == true and check.Parent ~= nil
+
+    if soundTrackEnabled then
+        if isCheckVisible and not lastSkillCheckActive then
+            muteOrRestoreDefaultSounds(true)
+            playDbdStartSound()
+        elseif not isCheckVisible and lastSkillCheckActive then
+            task.delay(0.15, function()
+                if not scriptEnded and soundTrackEnabled then
+                    muteOrRestoreDefaultSounds(true)
+                end
+            end)
+        end
+    end
+    lastSkillCheckActive = isCheckVisible
+
+    if not autoSkillCheckEnabled or not isSurv then
+        ASC_IsProcessingHit = false
+        return
+    end
+
+    if not isCheckVisible then
+        ASC_IsProcessingHit = false
+        return
+    end
+
+    local line = check:FindFirstChild("Line")
+    local goal = check:FindFirstChild("Goal")
+    if not line or not goal then
+        return
+    end
+
+    local lr = line.Rotation % 360
+    local gr = goal.Rotation % 360
+    local ss = (gr + ASC_StartOffset) % 360
+    local se = (gr + ASC_EndOffset) % 360
+    local isInZone = (ss > se and (lr >= ss or lr <= se)) or (lr >= ss and lr <= se)
+
+    if not isInZone and ASC_IsProcessingHit then
+        ASC_IsProcessingHit = false
+    end
+
+    if not ASC_IsProcessingHit and isInZone then
+        ASC_IsProcessingHit = true
+        ascTriggerPerfectHit()
+        task.delay(0.02, function()
+            ASC_IsProcessingHit = false
+        end)
+    end
+end))
+
 local movementFrameAccum = 0
 trackConn(r5T8n2Q6.RenderStepped:Connect(function(dt)
     if scriptEnded then return end
@@ -1524,6 +1787,13 @@ trackConn(r5T8n2Q6.RenderStepped:Connect(function()
     end
 end))
 
+t6R2j9M4(pSurv, "Auto Skill Check (Perfect)", function(sT)
+    autoSkillCheckEnabled = sT
+    if not sT then
+        ASC_IsProcessingHit = false
+    end
+end)
+
 t6R2j9M4(pSurv, "God Mode (Client Attempt)", function(sT)
     gEn = sT
     local cH = d7Q3z9X5.Character
@@ -1553,6 +1823,21 @@ end)
 
 t6R2j9M4(pSurv, "Auto Parry Deger", function(sT) aPR = sT end)
 s4Y7p3F1(pSurv, "Parry Radius", 1, 50, 15, "studs", function(vL) pRad = vL end)
+
+-- Menu Sound Track di bagian paling bawah tab Survivor
+t6R2j9M4(pSurv, "Sound Track", function(sT)
+    soundTrackEnabled = sT
+    if sT then
+        task.spawn(function()
+            ensureDbdSoundPlayers()
+            if soundTrackEnabled then
+                muteOrRestoreDefaultSounds(true)
+            end
+        end)
+    else
+        muteOrRestoreDefaultSounds(false)
+    end
+end, false)
 
 -- ==========================================
 -- FULLBRIGHT & BOOST FPS DENGAN RESTORE AMAN (TANPA ERROR ATMOSPHERE)
@@ -1779,6 +2064,11 @@ c5W1b7Q8(pVis, "Warna Badan Survivor (Hook)", sCols.HOOKED, function(cL) sCols.H
 c5W1b7Q8(pVis, "Warna Badan Survivor (Downed)", sCols.DOWNED, function(cL) sCols.DOWNED = cL end)
 t6R2j9M4(pVis, "ESP Generator Progress (%)", function(sT) geEn = sT end)
 t6R2j9M4(pVis, "Boost FPS (Ringan & Anti-Drop)", function(sT) fpEn = sT; aBoost(sT) end)
+t6R2j9M4(pVis, "Kado Event Natal (Pink)", function(sT)
+	if type(_G.WaguriSetXmasPink) == "function" then
+		_G.WaguriSetXmasPink(sT)
+	end
+end, false)
 
 local function iBool(oB, nM)
     if not oB then return false end
@@ -2193,6 +2483,244 @@ actBtn(pTp, "Teleport ke Killer", "TP KILLER", function()
             end
         end
     end
+end)
+
+-- ==========================================
+-- DETEKSI KADO NATAL (PINK + COUNTER)
+-- ==========================================
+pcall(function()
+	local Players = game:GetService("Players")
+	local Workspace = game:GetService("Workspace")
+	local LocalPlayer = Players.LocalPlayer
+
+	local targetGui = (gethui and gethui()) or game:GetService("CoreGui")
+	if targetGui:FindFirstChild("WaguriXmasAddonGui") then
+		targetGui.WaguriXmasAddonGui:Destroy()
+	end
+
+	local addonGui = Instance.new("ScreenGui")
+	addonGui.Name = "WaguriXmasAddonGui"
+	addonGui.ResetOnSpawn = false
+	addonGui.IgnoreGuiInset = true
+	addonGui.DisplayOrder = 1000000
+	addonGui.Parent = targetGui
+
+	local counterBox = Instance.new("Frame")
+	counterBox.Name = "XmasCounterBox"
+	counterBox.Parent = addonGui
+	counterBox.BackgroundColor3 = Color3.fromRGB(25, 12, 26)
+	counterBox.BackgroundTransparency = 0.15
+	counterBox.Position = UDim2.new(0.5, -90, 0.09, 0)
+	counterBox.Size = UDim2.new(0, 180, 0, 30)
+	counterBox.Active = true
+	counterBox.Draggable = true
+	counterBox.Visible = false
+	Instance.new("UICorner", counterBox).CornerRadius = UDim.new(0, 8)
+
+	local counterStroke = Instance.new("UIStroke")
+	counterStroke.Color = Color3.fromRGB(255, 105, 195)
+	counterStroke.Thickness = 1.2
+	counterStroke.Parent = counterBox
+
+	local counterText = Instance.new("TextLabel")
+	counterText.Parent = counterBox
+	counterText.BackgroundTransparency = 1
+	counterText.Size = UDim2.new(1, 0, 1, 0)
+	counterText.Font = Enum.Font.GothamBold
+	counterText.Text = "Kado Natal: 0"
+	counterText.TextColor3 = Color3.fromRGB(255, 155, 215)
+	counterText.TextSize = 11
+
+	local pinkEnabled = false
+	local scanning = false
+	local markers = {}
+	local trackedObjects = {}
+	local MAX_MARKERS = 25
+
+	local EXCLUDE_KEYWORDS = {
+		"tree", "pine", "spruce", "fir", "pohon",
+		"light", "lights", "string", "wire", "cable", "bulb", "garland", "rope", "lampu", "kabel",
+		"stocking", "sock", "kaos kaki",
+		"candy", "cane", "cookie", "ornament", "bauble", "bell", "wreath", "star", "topper",
+		"gifting", "giftshop", "gift_shop", "leaderboard", "stat", "gui", "button", "ui"
+	}
+
+	local GIFT_KEYWORDS = {
+		"giftbox", "gift_box", "gift-box",
+		"presentbox", "present_box", "present-box",
+		"xmasgift", "xmas_gift", "christmasgift", "christmas_gift",
+		"kado", "gift", "present"
+	}
+
+	local function isPlayerDescendant(obj)
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if plr.Character and obj:IsDescendantOf(plr.Character) then
+				return true
+			end
+		end
+		if LocalPlayer and LocalPlayer.Character and obj:IsDescendantOf(LocalPlayer.Character) then
+			return true
+		end
+		return false
+	end
+
+	local function hasExcludedWord(lowName)
+		for _, word in ipairs(EXCLUDE_KEYWORDS) do
+			if lowName:find(word, 1, true) then
+				return true
+			end
+		end
+		return false
+	end
+
+	local function hasGiftWord(lowName)
+		for _, word in ipairs(GIFT_KEYWORDS) do
+			if lowName:find(word, 1, true) then
+				return true
+			end
+		end
+		return false
+	end
+
+	local function isInsideTrackedGift(obj)
+		local anc = obj.Parent
+		while anc and anc ~= Workspace do
+			if trackedObjects[anc] then
+				return true
+			end
+			anc = anc.Parent
+		end
+		return false
+	end
+
+	local function isValidGift(obj)
+		if not obj or not obj.Parent then return false end
+		if not (obj:IsA("Model") or obj:IsA("BasePart")) then return false end
+		if obj:IsA("Terrain") then return false end
+		if isPlayerDescendant(obj) then return false end
+		if isInsideTrackedGift(obj) then return false end
+
+		local low = obj.Name:lower()
+		if hasExcludedWord(low) then return false end
+		if not hasGiftWord(low) then return false end
+
+		local anchor = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart", true)
+		if not anchor then return false end
+
+		local sz = anchor.Size
+		if sz.X > 18 or sz.Y > 18 or sz.Z > 18 then
+			return false
+		end
+
+		return true
+	end
+
+	local function clearGiftMarkers()
+		for _, item in ipairs(markers) do
+			if item.hl then pcall(function() item.hl:Destroy() end) end
+			if item.bb then pcall(function() item.bb:Destroy() end) end
+		end
+		table.clear(markers)
+		table.clear(trackedObjects)
+	end
+
+	local function scanGifts()
+		if scanning then return end
+		scanning = true
+
+		pcall(function()
+			clearGiftMarkers()
+			if not pinkEnabled then
+				counterText.Text = "Kado Natal: 0"
+				scanning = false
+				return
+			end
+
+			local count = 0
+			local checked = 0
+			local descendants = Workspace:GetDescendants()
+
+			for _, obj in ipairs(descendants) do
+				if not pinkEnabled then
+					clearGiftMarkers()
+					counterText.Text = "Kado Natal: 0"
+					scanning = false
+					return
+				end
+
+				checked = checked + 1
+				if checked % 350 == 0 then
+					task.wait()
+				end
+
+				if isValidGift(obj) then
+					local anchor = obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart", true)
+					if anchor then
+						count = count + 1
+						trackedObjects[obj] = true
+
+						if #markers < MAX_MARKERS then
+							local hl = Instance.new("Highlight")
+							hl.Name = "WaguriXmasGiftHL"
+							hl.Adornee = obj
+							hl.FillColor = Color3.fromRGB(255, 105, 195)
+							hl.OutlineColor = Color3.fromRGB(255, 230, 245)
+							hl.FillTransparency = 0.28
+							hl.OutlineTransparency = 0
+							hl.Parent = obj
+
+							local bb = Instance.new("BillboardGui")
+							bb.Name = "WaguriXmasGiftBB"
+							bb.Adornee = anchor
+							bb.Size = UDim2.new(0, 96, 0, 22)
+							bb.StudsOffset = Vector3.new(0, 2.0, 0)
+							bb.AlwaysOnTop = true
+							bb.MaxDistance = 140
+							bb.Parent = anchor
+
+							local lbl = Instance.new("TextLabel")
+							lbl.BackgroundTransparency = 1
+							lbl.Size = UDim2.new(1, 0, 1, 0)
+							lbl.Font = Enum.Font.GothamBold
+							lbl.Text = "KADO NATAL"
+							lbl.TextColor3 = Color3.fromRGB(255, 155, 215)
+							lbl.TextSize = 10
+							lbl.TextStrokeTransparency = 0.2
+							lbl.Parent = bb
+
+							table.insert(markers, { hl = hl, bb = bb })
+						end
+					end
+				end
+			end
+
+			if pinkEnabled then
+				counterText.Text = "Kado Natal: " .. tostring(count)
+			end
+		end)
+
+		scanning = false
+	end
+
+	_G.WaguriSetXmasPink = function(state)
+		pinkEnabled = state and true or false
+		counterBox.Visible = pinkEnabled
+		if pinkEnabled then
+			task.spawn(scanGifts)
+		else
+			clearGiftMarkers()
+			counterText.Text = "Kado Natal: 0"
+		end
+	end
+
+	task.spawn(function()
+		while addonGui.Parent do
+			if pinkEnabled and not scanning then
+				pcall(scanGifts)
+			end
+			task.wait(3.0)
+		end
+	end)
 end)
 
 print("waguri-hub v4.8 loaded!")
