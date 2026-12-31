@@ -756,9 +756,11 @@ spawnLoop(function()
 	task.wait(1.2)
 end)
 
------------------------------------------------------------------ RHYTHM AUTOPLAY + HOLD SUSTAIN + VIBRATO WAVE
+----------------------------------------------------------------- RHYTHM AUTOPLAY + HOLD SUSTAIN + FLOATING VIBRATO
 local rhythmAutoplayEn = false
 local rhythmPerfect100En = true
+local rhythmVibratoFloatingEn = true -- Toggle ON/OFF di dalam menu untuk memunculkan floating button Vibrato
+local isVibratoFloatHeld = false     -- Status saat button floating Vibrato sedang ditekan/ditahan
 local rhythmOffsetMs = 0
 local rhythmPlayedCount = 0
 local rhythmPressFn, rhythmReleaseFn = nil, nil
@@ -770,9 +772,9 @@ local rhythmEffectStyle = "pelangi"
 local rhythmBoxShape = "rounded"
 
 -- Offset kustom posisi & ukuran (0 = default pas di tengah huruf)
-local fxOffsetY = 0       -- negatif = ke atas, positif = ke bawah (px)
-local fxExtraWidth = 0    -- tambah/kurang lebar kotak (px)
-local fxExtraHeight = 0   -- tambah/kurang panjang/tinggi kotak (px)
+local fxOffsetY = 0
+local fxExtraWidth = 0
+local fxExtraHeight = 0
 
 local lanePressState = {}
 local laneBoxNodes = {}
@@ -810,7 +812,7 @@ particleContainer.Size = UDim2.new(1, 0, 1, 0)
 particleContainer.ZIndex = 60
 particleContainer.Active = false
 
--- Panel & titik gelombang Vibrato saat nada panjang ditahan (di sebelah kanan layar)
+-- Panel & titik gelombang Vibrato (sebelah kanan)
 local VIBRATO_DOT_COUNT = 19
 local vibratoPanel = Instance.new("Frame")
 vibratoPanel.Name = "WaguriHoldVibratoPanel"
@@ -818,7 +820,7 @@ vibratoPanel.Parent = fxOverlayGui
 vibratoPanel.BackgroundColor3 = Color3.fromRGB(16, 18, 28)
 vibratoPanel.BackgroundTransparency = 0.25
 vibratoPanel.BorderSizePixel = 0
-vibratoPanel.Position = UDim2.new(1, -138, 0.56, 0)
+vibratoPanel.Position = UDim2.new(1, -138, 0.50, 0)
 vibratoPanel.Size = UDim2.new(0, 116, 0, 56)
 vibratoPanel.Visible = false
 vibratoPanel.ZIndex = 58
@@ -867,6 +869,50 @@ for dIdx = 1, VIBRATO_DOT_COUNT do
 	Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
 	table.insert(vibratoDots, dot)
 end
+
+-- Button Floating VIBRATO (hanya hold-to-activate, ON/OFF ada di dalam menu)
+local vibFloatBtn = Instance.new("TextButton")
+vibFloatBtn.Name = "FloatingVibratoHoldBtn"
+vibFloatBtn.Parent = fxOverlayGui
+vibFloatBtn.BackgroundColor3 = Color3.fromRGB(24, 24, 38)
+vibFloatBtn.BackgroundTransparency = 0.12
+vibFloatBtn.Position = UDim2.new(1, -138, 0.60, 0)
+vibFloatBtn.Size = UDim2.new(0, 116, 0, 42)
+vibFloatBtn.Font = Enum.Font.GothamBlack
+vibFloatBtn.Text = "VIBRATO\n(TAHAN)"
+vibFloatBtn.TextColor3 = Color3.fromRGB(165, 230, 255)
+vibFloatBtn.TextSize = 11
+vibFloatBtn.AutoButtonColor = false
+vibFloatBtn.Active = true
+vibFloatBtn.Draggable = true
+vibFloatBtn.Visible = rhythmVibratoFloatingEn
+vibFloatBtn.ZIndex = 65
+Instance.new("UICorner", vibFloatBtn).CornerRadius = UDim.new(0, 10)
+
+local vibFloatStroke = Instance.new("UIStroke")
+vibFloatStroke.Parent = vibFloatBtn
+vibFloatStroke.Color = Color3.fromRGB(95, 215, 255)
+vibFloatStroke.Thickness = 2
+vibFloatStroke.Transparency = 0.15
+
+vibFloatBtn.InputBegan:Connect(function(inp)
+	if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+		isVibratoFloatHeld = true
+		lastActiveActivityClock = os.clock()
+		vibFloatBtn.BackgroundColor3 = Color3.fromRGB(65, 38, 125)
+		vibFloatBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+		vibFloatStroke.Color = Color3.fromRGB(255, 110, 220)
+	end
+end)
+
+vibFloatBtn.InputEnded:Connect(function(inp)
+	if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+		isVibratoFloatHeld = false
+		vibFloatBtn.BackgroundColor3 = Color3.fromRGB(24, 24, 38)
+		vibFloatBtn.TextColor3 = Color3.fromRGB(165, 230, 255)
+		vibFloatStroke.Color = Color3.fromRGB(95, 215, 255)
+	end
+end)
 
 local rainbowColors = {
 	Color3.fromRGB(255, 65, 115),
@@ -981,7 +1027,6 @@ local function getOrCreateKeyBox(laneIdx)
 	stroke.Thickness = 2
 	stroke.Transparency = 0.15
 
-	-- Indikator garis sustain/tahan yang menyerupai fret/senar ditekan
 	local sustainBar = Instance.new("Frame")
 	sustainBar.Name = "SustainBar"
 	sustainBar.Parent = box
@@ -1082,7 +1127,7 @@ local function triggerLaneVisualPress(laneIdx, isHold, holdDuration)
 		isHold = isHold and true or false,
 		holdUntil = (isHold and holdDuration and holdDuration > 0) and (nowClock + holdDuration) or (prev and prev.holdUntil or nil),
 		pressedAt = nowClock,
-		waveUntil = nowClock + (isHold and math.max(0.25, holdDuration or 0.3) or 0.18)
+		waveUntil = nowClock + (isHold and math.max(0.28, holdDuration or 0.3) or 0.18)
 	}
 	local x, y, w, h = computeKeyBoxRect(mappedIdx)
 	for k = 1, (isHold and 4 or 6) do
@@ -1208,6 +1253,9 @@ local function calcRhythmOffset()
 end
 
 local function isRhythmBreakOrInactive(nowClock)
+	if isVibratoFloatHeld then
+		return false
+	end
 	if not rhythmAutoplayEn then
 		return true
 	end
@@ -1254,16 +1302,18 @@ trackConn(r5T8n2Q6.Heartbeat:Connect(function()
 	for lane, n in pairs(rhythmHolding) do
 		local endTime = n.Time + (n.Duration or 0)
 		if now >= endTime then
+			n._holding = false
+			n._judged = true
 			rhythmHolding[lane] = nil
 			rhythmReleaseLane(lane)
 		else
-			-- Pertahankan status tekan/tahan selama nada panjang berlangsung
+			n._holding = true
 			lastActiveActivityClock = os.clock()
 			local st = lanePressState[lane]
 			if st then
 				st.active = true
 				st.isHold = true
-				st.waveUntil = os.clock() + 0.25
+				st.waveUntil = os.clock() + 0.30
 			end
 		end
 	end
@@ -1276,12 +1326,15 @@ trackConn(r5T8n2Q6.Heartbeat:Connect(function()
 			if now >= hitTime - 0.025 and now <= hitTime + 0.09 then
 				local dur = n.Duration or 0
 				local isHold = dur > 0.05
-				rhythmHitLane(n.Lane, not isHold, isHold and math.max(0.06, dur - math.max(0, now - hitTime)) or nil)
 				if isHold then
+					n._holding = true
 					rhythmHolding[n.Lane] = n
+					rhythmHitLane(n.Lane, false, math.max(0.08, dur - math.max(0, now - hitTime)))
+				else
+					n._judged = true
+					rhythmHitLane(n.Lane, true, nil)
 				end
 				rhythmPlayedCount += 1
-				n._judged = true
 			end
 		end
 	end
@@ -1401,7 +1454,7 @@ if type(getgc) ~= "function" then
 					if st then
 						st.active = true
 						st.isHold = true
-						st.waveUntil = os.clock() + 0.25
+						st.waveUntil = os.clock() + 0.30
 					end
 				end
 			end
@@ -1419,7 +1472,7 @@ if type(getgc) ~= "function" then
 						c.done[j] = true
 						local dur = n.Duration or 0
 						local isHold = dur > 0.05
-						local remHold = isHold and math.max(0.06, (n.Time + dur) - now) or 0
+						local remHold = isHold and math.max(0.08, (n.Time + dur) - now) or 0
 						sendLaneKey(c, n.Lane, true, isHold, remHold)
 						rhythmPlayedCount += 1
 						if isHold then
@@ -1506,26 +1559,29 @@ trackConn(r5T8n2Q6.RenderStepped:Connect(function(dt)
 		end
 	end
 
-	if anyPressedNow and sessionFadeAlpha < 0.9 then
+	local vibratoWaveActive = (isVibratoFloatHeld or anyHoldingNow) and sessionFadeAlpha < 0.95
+
+	if (anyPressedNow or vibratoWaveActive) and sessionFadeAlpha < 0.9 then
 		wavePhase = (wavePhase + dtSafe * ((rhythmEffectStyle == "petir") and 4.2 or 2.4)) % 1
 	end
 
-	-- Update efek gelombang Vibrato naik-turun saat ada nada panjang yang sedang ditahan
-	if anyHoldingNow and sessionFadeAlpha < 0.95 then
-		local vLane = activeHoldLane or 1
+	-- Update panel gelombang Vibrato saat button floating ditahan atau ada nada panjang ditahan
+	if vibratoWaveActive then
+		local vLane = activeHoldLane or 3
 		local vCol = getActiveWaveColor(rhythmEffectStyle, vLane, nowClock, 0)
 		vibratoPanel.Visible = true
-		vibratoPanel.BackgroundTransparency = math.clamp(0.22 + (sessionFadeAlpha * 0.78), 0.22, 1)
+		vibratoPanel.BackgroundTransparency = math.clamp(0.20 + (sessionFadeAlpha * 0.80), 0.20, 1)
 		vibratoStroke.Color = vCol
-		vibratoStroke.Transparency = math.clamp(0.15 + (sessionFadeAlpha * 0.85), 0.15, 1)
+		vibratoStroke.Transparency = math.clamp(0.12 + (sessionFadeAlpha * 0.88), 0.12, 1)
 		vibratoTitle.TextColor3 = vCol
 
 		local areaW = math.max(40, vibratoWaveArea.AbsoluteSize.X)
 		local areaH = math.max(18, vibratoWaveArea.AbsoluteSize.Y)
 		local midY = areaH * 0.5
-		local amp = math.max(5, (areaH * 0.36) * (0.75 + 0.25 * math.sin(nowClock * 8.5)))
+		local ampMult = isVibratoFloatHeld and 0.42 or 0.34
+		local amp = math.max(5, (areaH * ampMult) * (0.75 + 0.25 * math.sin(nowClock * 10)))
 		local freq = (rhythmEffectStyle == "petir") and 14 or 10.5
-		local speed = (rhythmEffectStyle == "petir") and 18 or 12.5
+		local speed = (isVibratoFloatHeld or rhythmEffectStyle == "petir") and 18 or 12.5
 
 		for dIdx, dot in ipairs(vibratoDots) do
 			local frac = (dIdx - 1) / math.max(1, (VIBRATO_DOT_COUNT - 1))
@@ -1557,8 +1613,8 @@ trackConn(r5T8n2Q6.RenderStepped:Connect(function(dt)
 			node.corner.CornerRadius = getCornerRadiusByShape(h)
 			node.box.Visible = true
 
-			if isPressed then
-				local vibFreq = (rhythmEffectStyle == "petir") and 24 or 14
+			if isPressed or isVibratoFloatHeld then
+				local vibFreq = (isVibratoFloatHeld or rhythmEffectStyle == "petir") and 24 or 14
 				local waveSin = math.sin(nowClock * vibFreq + laneIdx)
 				local wCol = getActiveWaveColor(rhythmEffectStyle, laneIdx, nowClock, 0)
 				node.box.BackgroundColor3 = (rhythmEffectStyle == "glass") and Color3.fromRGB(220, 242, 255) or Color3.fromRGB(255, 255, 255)
@@ -1567,38 +1623,38 @@ trackConn(r5T8n2Q6.RenderStepped:Connect(function(dt)
 				node.grad.Rotation = (rhythmEffectStyle == "glass") and 90 or 18
 				node.grad.Offset = Vector2.new((wavePhase - 0.5) * 1.4, 0)
 
-				local baseBgTrans = isHolding and 0.22 or 0.36
+				local baseBgTrans = (isHolding or isVibratoFloatHeld) and 0.22 or 0.36
 				node.box.BackgroundTransparency = math.clamp(baseBgTrans + (sessionFadeAlpha * 0.65), 0.15, 1)
 
 				node.stroke.Color = (rhythmEffectStyle == "glass") and Color3.fromRGB(255, 255, 255) or wCol
-				node.stroke.Thickness = isHolding and 2.8 or 2.2
+				node.stroke.Thickness = (isHolding or isVibratoFloatHeld) and 2.8 or 2.2
 				node.stroke.Transparency = math.clamp(0.05 + (sessionFadeAlpha * 0.95), 0, 1)
 
-				-- Garis sustain di atas tuts tetap terlihat saat nada panjang ditahan (tidak langsung hilang)
-				if isHolding then
+				-- Garis sustain / senar fret bergelombang saat hold atau floating vibrato ditahan
+				if isHolding or isVibratoFloatHeld then
 					node.sustainBar.Visible = true
 					node.sustainBar.BackgroundColor3 = wCol
-					node.sustainBar.Position = UDim2.new(0.5 + (waveSin * 0.08), 0, 0, -2)
-					node.sustainBar.Size = UDim2.new(0.30, 0, 0.95 + (waveSin * 0.12), 0)
-					node.sustainBar.BackgroundTransparency = math.clamp(0.24 + (sessionFadeAlpha * 0.76), 0.15, 1)
+					node.sustainBar.Position = UDim2.new(0.5 + (waveSin * 0.12), 0, 0, -2)
+					node.sustainBar.Size = UDim2.new(0.30, 0, 0.98 + (waveSin * 0.16), 0)
+					node.sustainBar.BackgroundTransparency = math.clamp(0.22 + (sessionFadeAlpha * 0.78), 0.15, 1)
 				else
 					node.sustainBar.Visible = false
 				end
 
 				node.waveBar.Visible = true
 				node.waveBar.BackgroundColor3 = wCol
-				node.waveBar.Position = UDim2.new(0.5, 0, 0.5 + (waveSin * (isHolding and 0.24 or 0.16)), 0)
-				node.waveBar.Size = UDim2.new(isHolding and 0.95 or 0.86, 0, (rhythmEffectStyle == "petir") and 0.16 or 0.24, 0)
-				node.waveBar.BackgroundTransparency = math.clamp((isHolding and 0.30 or 0.50) + (sessionFadeAlpha * 0.5), 0.2, 1)
+				node.waveBar.Position = UDim2.new(0.5, 0, 0.5 + (waveSin * ((isHolding or isVibratoFloatHeld) and 0.26 or 0.16)), 0)
+				node.waveBar.Size = UDim2.new((isHolding or isVibratoFloatHeld) and 0.95 or 0.86, 0, (rhythmEffectStyle == "petir") and 0.16 or 0.24, 0)
+				node.waveBar.BackgroundTransparency = math.clamp(((isHolding or isVibratoFloatHeld) and 0.28 or 0.50) + (sessionFadeAlpha * 0.5), 0.2, 1)
 
 				node.letterLbl.TextColor3 = (rhythmEffectStyle == "glass") and Color3.fromRGB(255, 255, 255) or wCol
 				node.letterLbl.TextTransparency = math.clamp(sessionFadeAlpha, 0, 1)
 				node.letterStroke.Color = Color3.fromRGB(255, 255, 255)
 				node.letterStroke.Transparency = math.clamp(0.1 + (sessionFadeAlpha * 0.9), 0, 1)
 
-				if st.active and sessionFadeAlpha < 0.5 then
+				if ((st and st.active) or isVibratoFloatHeld) and sessionFadeAlpha < 0.5 then
 					local lastSp = lastParticleSpawn[laneIdx] or 0
-					local spInterval = isHolding and 0.045 or 0.055
+					local spInterval = (isHolding or isVibratoFloatHeld) and 0.045 or 0.055
 					if nowClock - lastSp >= spInterval then
 						lastParticleSpawn[laneIdx] = nowClock
 						spawnActiveParticle(x + (w * 0.5), y + (h * 0.5), wCol, rhythmEffectStyle)
@@ -1672,6 +1728,14 @@ end)
 
 t6R2j9M4(pRhythm, "Perfect 100%", function(sT)
 	rhythmPerfect100En = sT
+end, true)
+
+t6R2j9M4(pRhythm, "Vibrato Floating Button", function(sT)
+	rhythmVibratoFloatingEn = sT
+	vibFloatBtn.Visible = sT
+	if not sT then
+		isVibratoFloatHeld = false
+	end
 end, true)
 
 local effectSelectorCard = Instance.new("Frame")
@@ -1957,18 +2021,16 @@ spawnLoop(function()
 	if m4F8e1Y6.Visible and pRhythm.Visible then
 		local modeStr = rhythmPressFn and "Engine Ready" or (vsChartData and "Chart + Audio" or "Menunggu Lagu/Engine")
 		rhythmStatusLabel.Text = string.format(
-			"Mode: %s | Effect: %s (%s)\nAutoplay: %s | Y:%+d W:%+d H:%+d | Hit: %d",
+			"Mode: %s | Effect: %s (%s)\nAutoplay: %s | VibBtn: %s | Hit: %d",
 			modeStr,
 			string.upper(rhythmEffectStyle),
 			string.upper(rhythmBoxShape),
 			rhythmAutoplayEn and "ON" or "OFF",
-			fxOffsetY,
-			fxExtraWidth,
-			fxExtraHeight,
+			rhythmVibratoFloatingEn and "ON" or "OFF",
 			rhythmPlayedCount
 		)
 	end
 	task.wait(0.5)
 end)
 
-print("waguri-hub v4.9 (Hold Sustain + Vibrato Wave) loaded!")
+print("waguri-hub v5.0 (Full Fix Hold Sustain + Floating Vibrato Hold) loaded!")
